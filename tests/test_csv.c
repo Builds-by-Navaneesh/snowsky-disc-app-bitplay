@@ -23,16 +23,8 @@ static void check(int cond, const char *msg)
 static void add_mock_track(sp_library *lib, const char *rel, const char *title,
                            const char *artist, uint32_t dur_ms)
 {
-    sp_track *grown = realloc(lib->items, (lib->count + 1) * sizeof(*grown));
-    if (!grown) return;
-    lib->items = grown;
-    sp_track *t = &lib->items[lib->count++];
-    memset(t, 0, sizeof(*t));
-    snprintf(t->rel_path, sizeof(t->rel_path), "%s", rel);
-    snprintf(t->title, sizeof(t->title), "%s", title ? title : "");
-    snprintf(t->artist, sizeof(t->artist), "%s", artist ? artist : "");
-    t->id = library_hash_path(t->rel_path);
-    t->duration_ms = dur_ms;
+    library_add_track(lib, library_hash_path(rel), rel, title, artist, "",
+                      dur_ms, 0, "", SPOTIPLAY_DEFAULT_ACCENT, "", NULL);
 }
 
 static int write_text(const char *path, const char *text)
@@ -237,9 +229,8 @@ int run_csv_tests(void)
         return 1;
     }
     char music_dir[512], pl_dir[600];
-    snprintf(music_dir, sizeof(music_dir), "%s/Music", root);
-    snprintf(pl_dir, sizeof(pl_dir), "%s/Playlists", music_dir);
-    mkdir(music_dir, 0755);
+    snprintf(music_dir, sizeof(music_dir), "%s", root);
+    snprintf(pl_dir, sizeof(pl_dir), "%s/playlists import", music_dir);
     mkdir(pl_dir, 0755);
 
     test_picker_lists_csv_with_m3u(music_dir, pl_dir);

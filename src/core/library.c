@@ -10,11 +10,182 @@
 #include <string.h>
 #include <strings.h>
 #include <sys/stat.h>
+#include <unistd.h>
 
-#define INDEX_HEADER "SPOTIPLAY_IDX 1"
-#define INDEX_MAX_BYTES (16U * 1024U * 1024U)
-#define SCAN_MAX_TRACKS 10000U
-#define SCAN_MAX_DEPTH 12
+#define INDEX_HEADER       "SPOTIPLAY_IDX 1"
+#define SCAN_MAX_TRACKS    500000U
+#define SCAN_MAX_DEPTH     12
+#define STR_CHUNK_SIZE     (64U * 1024U)
+#define HASH_MIN_CAP       128U
+
+static const char *const k_empty_str = "";
+
+/* ---- Immutable chunked string pool (pointers never invalidate on growth) ---- */
+
+typedef struct sp_str_chunk {
+    struct sp_str_chunk *next;
+    size_t used;
+    size_t cap;
+    char data[];
+} sp_str_chunk;
+
+typedef struct {
+    sp_str_chunk *head;
+} sp_str_pool;
+
+static const char *pool_intern(sp_library *lib, const char *s)
+{
+    if (!lib || !s || !s[0])
+        return k_empty_str;
+
+    size_t need = strlen(s) + 1;
+    sp_str_pool *pool = (sp_str_pool *)lib->str_pool;
+    if (!pool) {
+        pool = calloc(1, sizeof(*pool));
+        if (!pool)
+            return k_empty_str;
+        lib->str_pool = pool;
+    }
+
+    sp_str_chunk *ch = pool->head;
+    if (!ch || ch->used + need > ch->cap) {
+        size_t cap = (need > STR_CHUNK_SIZE) ? need : STR_CHUNK_SIZE;
+        sp_str_chunk *nc = malloc(sizeof(*nc) + cap);
+        if (!nc)
+            return k_empty_str;
+        nc->next = ch;
+        nc->used = 0;
+        nc->cap = cap;
+        pool->head = nc;
+        ch = nc;
+    }
+
+    char *dst = ch->data + ch->used;
+    memcpy(dst, s, need);
+    ch->used += need;
+    return dst;
+}
+
+static void pool_free(sp_library *lib)
+{
+    sp_str_pool *pool = (sp_str_pool *)lib->str_pool;
+    if (!pool)
+        return;
+    sp_str_chunk *ch = pool->head;
+    while (ch) {
+        sp_str_chunk *next = ch->next;
+        free(ch);
+        ch = next;
+    }
+    free(pool);
+    lib->str_pool = NULL;
+}
+
+/* ---- Open-addressing hash tables for O(1) id and rel_path lookup ----
+ * Slot values store (track_index + 1); 0 means empty slot. */
+
+typedef struct {
+    uint32_t *id_slots;
+    uint32_t *path_slots;
+    size_t cap; /* Always power of 2 when > 0. */
+} sp_lib_index;
+
+static size_t next_pow2(size_t x)
+{
+    size_t p = HASH_MIN_CAP;
+    while (p < x) {
+        if (p > ((size_t)-1) / 2)
+            return p;
+        p *= 2;
+    }
+    return p;
+}
+
+static uint64_t mix_u64(uint64_t h)
+{
+    h ^= h >> 33;
+    h *= 0xff51afd7ed558ccdULL;
+    h ^= h >> 33;
+    h *= 0xc4ceb9fe1a85ec53ULL;
+    h ^= h >> 33;
+    return h;
+}
+
+static void index_insert_raw(sp_lib_index *ix, const sp_library *lib, size_t idx)
+{
+    size_t mask = ix->cap - 1;
+    const sp_track *t = &lib->items[idx];
+
+    /* Insert into id table. */
+    size_t pos = (size_t)(mix_u64(t->id) & mask);
+    while (ix->id_slots[pos] != 0)
+        pos = (pos + 1) & mask;
+    ix->id_slots[pos] = (uint32_t)(idx + 1);
+
+    /* Insert into rel_path table. */
+    uint64_t ph = library_hash_path(t->rel_path ? t->rel_path : k_empty_str);
+    pos = (size_t)(mix_u64(ph) & mask);
+    while (ix->path_slots[pos] != 0)
+        pos = (pos + 1) & mask;
+    ix->path_slots[pos] = (uint32_t)(idx + 1);
+}
+
+static int index_rebuild(sp_library *lib, size_t target_count)
+{
+    size_t want = target_count < 64 ? HASH_MIN_CAP : target_count * 2U;
+    size_t cap = next_pow2(want);
+
+    uint32_t *id_slots = calloc(cap, sizeof(*id_slots));
+    uint32_t *path_slots = calloc(cap, sizeof(*path_slots));
+    if (!id_slots || !path_slots) {
+        free(id_slots);
+        free(path_slots);
+        return -ENOMEM;
+    }
+
+    sp_lib_index *ix = (sp_lib_index *)lib->index_map;
+    if (!ix) {
+        ix = calloc(1, sizeof(*ix));
+        if (!ix) {
+            free(id_slots);
+            free(path_slots);
+            return -ENOMEM;
+        }
+        lib->index_map = ix;
+    } else {
+        free(ix->id_slots);
+        free(ix->path_slots);
+    }
+    ix->id_slots = id_slots;
+    ix->path_slots = path_slots;
+    ix->cap = cap;
+
+    for (size_t i = 0; i < lib->count; ++i)
+        index_insert_raw(ix, lib, i);
+    return 0;
+}
+
+static int index_ensure_room(sp_library *lib)
+{
+    sp_lib_index *ix = (sp_lib_index *)lib->index_map;
+    /* Keep load factor <= 60% for fast O(1) lookups. */
+    if (!ix || ix->cap == 0 || (lib->count + 1) * 10U >= ix->cap * 6U)
+        return index_rebuild(lib, (lib->count + 1) * 2U);
+    return 0;
+}
+
+static void index_free(sp_library *lib)
+{
+    sp_lib_index *ix = (sp_lib_index *)lib->index_map;
+    if (!ix)
+        return;
+    free(ix->id_slots);
+    free(ix->path_slots);
+    free(ix);
+    lib->index_map = NULL;
+}
+
+/* ---- Core string & path helpers ---- */
 
 static void copy_str(char *dst, size_t dst_size, const char *src)
 {
@@ -125,25 +296,98 @@ static uint32_t parse_accent(const char *s)
     return (uint32_t)(val & 0xFFFFFFU);
 }
 
-static int library_push(sp_library *lib, const sp_track *track)
+static void library_init_meta(sp_library *lib, const char *data_dir, const char *music_root)
 {
+    memset(lib, 0, sizeof(*lib));
+    copy_str(lib->data_dir, sizeof(lib->data_dir), data_dir);
+    copy_str(lib->music_root, sizeof(lib->music_root), music_root);
+}
+
+const char *library_intern_str(sp_library *lib, const char *s)
+{
+    return pool_intern(lib, s);
+}
+
+int library_add_track(sp_library *lib, uint64_t id, const char *rel_path,
+                      const char *title, const char *artist, const char *album,
+                      uint32_t duration_ms, uint32_t sample_rate,
+                      const char *cover_hash, uint32_t accent_rgb,
+                      const char *lrc_rel_path, sp_track **out_track)
+{
+    if (!lib || !rel_path || !rel_path[0])
+        return -EINVAL;
+
     if (lib->count >= lib->capacity) {
-        size_t next_cap = lib->capacity == 0 ? 64 : lib->capacity * 2;
+        size_t next_cap = lib->capacity == 0 ? 128U : lib->capacity * 2U;
         sp_track *grown = realloc(lib->items, next_cap * sizeof(*grown));
         if (!grown)
             return -ENOMEM;
         lib->items = grown;
         lib->capacity = next_cap;
     }
-    lib->items[lib->count++] = *track;
+
+    int irc = index_ensure_room(lib);
+    if (irc != 0)
+        return irc;
+
+    const char *p_rel = pool_intern(lib, rel_path);
+    if (p_rel == k_empty_str && rel_path[0])
+        return -ENOMEM;
+
+    char stem[SPOTIPLAY_MAX_TEXT];
+    const char *use_title = (title && title[0]) ? title : NULL;
+    if (!use_title) {
+        library_path_stem(rel_path, stem, sizeof(stem));
+        use_title = stem;
+    }
+
+    size_t idx = lib->count++;
+    sp_track *t = &lib->items[idx];
+    t->id = id ? id : library_hash_path(rel_path);
+    t->rel_path = p_rel;
+    t->title = pool_intern(lib, use_title);
+    t->artist = pool_intern(lib, artist);
+    t->album = pool_intern(lib, album);
+    t->cover_hash = pool_intern(lib, cover_hash);
+    t->lrc_rel_path = pool_intern(lib, lrc_rel_path);
+    t->duration_ms = duration_ms;
+    t->sample_rate = sample_rate;
+    t->accent_rgb = accent_rgb ? accent_rgb : SPOTIPLAY_DEFAULT_ACCENT;
+
+    index_insert_raw((sp_lib_index *)lib->index_map, lib, idx);
+    if (out_track)
+        *out_track = t;
     return 0;
 }
 
-static void library_init_meta(sp_library *lib, const char *data_dir, const char *music_root)
+void library_track_set_meta(sp_library *lib, sp_track *track,
+                            const char *title, const char *artist, const char *album)
 {
-    memset(lib, 0, sizeof(*lib));
-    copy_str(lib->data_dir, sizeof(lib->data_dir), data_dir);
-    copy_str(lib->music_root, sizeof(lib->music_root), music_root);
+    if (!lib || !track)
+        return;
+    if (title && title[0])
+        track->title = pool_intern(lib, title);
+    if (artist && artist[0])
+        track->artist = pool_intern(lib, artist);
+    if (album && album[0])
+        track->album = pool_intern(lib, album);
+}
+
+void library_track_set_cover(sp_library *lib, sp_track *track,
+                             const char *cover_hash, uint32_t accent_rgb)
+{
+    if (!lib || !track)
+        return;
+    if (cover_hash && cover_hash[0])
+        track->cover_hash = pool_intern(lib, cover_hash);
+    track->accent_rgb = accent_rgb;
+}
+
+void library_track_set_lrc(sp_library *lib, sp_track *track, const char *lrc_rel_path)
+{
+    if (!lib || !track)
+        return;
+    track->lrc_rel_path = pool_intern(lib, lrc_rel_path);
 }
 
 static int parse_index_line(sp_library *lib, char *line)
@@ -160,40 +404,36 @@ static int parse_index_line(sp_library *lib, char *line)
     if (nf < 3 || strcmp(fields[0], "TRACK") != 0)
         return 0;
 
-    sp_track t;
-    memset(&t, 0, sizeof(t));
-    t.accent_rgb = SPOTIPLAY_DEFAULT_ACCENT;
+    char rel_path[SPOTIPLAY_MAX_PATH];
+    char title[SPOTIPLAY_MAX_TEXT];
+    char artist[SPOTIPLAY_MAX_TEXT];
+    char album[SPOTIPLAY_MAX_TEXT];
+    char lrc[SPOTIPLAY_MAX_PATH];
+    rel_path[0] = title[0] = artist[0] = album[0] = lrc[0] = '\0';
 
-    unescape_field(fields[2], t.rel_path, sizeof(t.rel_path));
-    if (!t.rel_path[0])
+    unescape_field(fields[2], rel_path, sizeof(rel_path));
+    if (!rel_path[0])
         return 0;
 
-    if (parse_hex_u64(fields[1], &t.id) != 0)
-        t.id = library_hash_path(t.rel_path);
+    uint64_t id = 0;
+    if (parse_hex_u64(fields[1], &id) != 0)
+        id = library_hash_path(rel_path);
 
-    if (nf > 3)
-        unescape_field(fields[3], t.title, sizeof(t.title));
-    if (!t.title[0])
-        library_path_stem(t.rel_path, t.title, sizeof(t.title));
+    if (nf > 3) unescape_field(fields[3], title, sizeof(title));
+    if (nf > 4) unescape_field(fields[4], artist, sizeof(artist));
+    if (nf > 5) unescape_field(fields[5], album, sizeof(album));
+    uint32_t dur_ms = (nf > 6 && fields[6][0]) ? (uint32_t)strtoul(fields[6], NULL, 10) : 0;
+    uint32_t rate_hz = (nf > 7 && fields[7][0]) ? (uint32_t)strtoul(fields[7], NULL, 10) : 0;
+    const char *cover = (nf > 8) ? fields[8] : "";
+    uint32_t accent = (nf > 9) ? parse_accent(fields[9]) : SPOTIPLAY_DEFAULT_ACCENT;
+    if (nf > 10) unescape_field(fields[10], lrc, sizeof(lrc));
 
-    if (nf > 4)
-        unescape_field(fields[4], t.artist, sizeof(t.artist));
-    if (nf > 5)
-        unescape_field(fields[5], t.album, sizeof(t.album));
-    if (nf > 6 && fields[6][0])
-        t.duration_ms = (uint32_t)strtoul(fields[6], NULL, 10);
-    if (nf > 7 && fields[7][0])
-        t.sample_rate = (uint32_t)strtoul(fields[7], NULL, 10);
-    if (nf > 8)
-        copy_str(t.cover_hash, sizeof(t.cover_hash), fields[8]);
-    if (nf > 9)
-        t.accent_rgb = parse_accent(fields[9]);
-    if (nf > 10)
-        unescape_field(fields[10], t.lrc_rel_path, sizeof(t.lrc_rel_path));
-
-    return library_push(lib, &t);
+    return library_add_track(lib, id, rel_path, title, artist, album,
+                             dur_ms, rate_hz, cover, accent, lrc, NULL);
 }
 
+/* Stream library.idx line-by-line via getline() so huge indexes never allocate a
+ * giant whole-file buffer in RAM. */
 int library_load_index(sp_library *lib, const char *index_path,
                        const char *data_dir, const char *music_root)
 {
@@ -201,66 +441,77 @@ int library_load_index(sp_library *lib, const char *index_path,
         return -EINVAL;
     library_init_meta(lib, data_dir, music_root);
 
-    size_t len = 0;
-    char *buf = read_entire_file(index_path, INDEX_MAX_BYTES, &len);
-    if (!buf)
+    FILE *fp = fopen(index_path, "rb");
+    if (!fp)
         return -ENOENT;
 
-    /* Strip optional UTF-8 BOM. */
-    char *cur = buf;
-    if (len >= 3 && (unsigned char)cur[0] == 0xEF &&
-        (unsigned char)cur[1] == 0xBB && (unsigned char)cur[2] == 0xBF) {
-        cur += 3;
-    }
-
-    char *eol = strchr(cur, '\n');
-    if (eol)
-        *eol = '\0';
-    size_t hdr_len = strlen(cur);
-    if (hdr_len > 0 && cur[hdr_len - 1] == '\r')
-        cur[hdr_len - 1] = '\0';
-
-    if (strcmp(cur, INDEX_HEADER) != 0) {
-        free(buf);
+    char *line = NULL;
+    size_t line_cap = 0;
+    ssize_t nread = getline(&line, &line_cap, fp);
+    if (nread < 0) {
+        free(line);
+        fclose(fp);
         return -EINVAL;
     }
 
-    int err = 0;
-    cur = eol ? eol + 1 : NULL;
-    while (cur && *cur) {
-        char *next = strchr(cur, '\n');
-        if (next)
-            *next = '\0';
-        size_t line_len = strlen(cur);
-        if (line_len > 0 && cur[line_len - 1] == '\r')
-            cur[line_len - 1] = '\0';
-        if (cur[0] != '\0') {
-            err = parse_index_line(lib, cur);
-            if (err != 0)
-                break;
-        }
-        cur = next ? next + 1 : NULL;
+    char *hdr = line;
+    if ((size_t)nread >= 3 && (unsigned char)hdr[0] == 0xEF &&
+        (unsigned char)hdr[1] == 0xBB && (unsigned char)hdr[2] == 0xBF) {
+        hdr += 3;
+    }
+    size_t hl = strlen(hdr);
+    while (hl > 0 && (hdr[hl - 1] == '\n' || hdr[hl - 1] == '\r'))
+        hdr[--hl] = '\0';
+
+    if (strcmp(hdr, INDEX_HEADER) != 0) {
+        free(line);
+        fclose(fp);
+        return -EINVAL;
     }
 
-    free(buf);
-    if (err != 0) {
+    int rc = 0;
+    while ((nread = getline(&line, &line_cap, fp)) >= 0) {
+        size_t l = (size_t)nread;
+        while (l > 0 && (line[l - 1] == '\n' || line[l - 1] == '\r'))
+            line[--l] = '\0';
+        if (l == 0)
+            continue;
+        rc = parse_index_line(lib, line);
+        if (rc != 0)
+            break;
+    }
+
+    free(line);
+    fclose(fp);
+
+    if (rc != 0) {
         library_free(lib);
-        return err;
+        return rc;
     }
     lib->loaded_from_index = true;
     return 0;
 }
 
-static bool is_skipped_dir(const char *name)
+static bool is_skipped_dir(const char *name, int depth)
 {
-    return name[0] == '.' || strcasecmp(name, "System Volume Information") == 0;
+    if (name[0] == '.' || strcasecmp(name, "System Volume Information") == 0)
+        return true;
+    if (depth == 0) {
+        return strcasecmp(name, "apps") == 0 ||
+               strcasecmp(name, "playlists import") == 0 ||
+               strcasecmp(name, "playlists export") == 0 ||
+               strcasecmp(name, "$RECYCLE.BIN") == 0 ||
+               strcasecmp(name, "LOST.DIR") == 0;
+    }
+    return false;
 }
 
 static int compare_track_rel_path(const void *a, const void *b)
 {
     const sp_track *ta = a;
     const sp_track *tb = b;
-    return strcasecmp(ta->rel_path, tb->rel_path);
+    return strcasecmp(ta->rel_path ? ta->rel_path : "",
+                      tb->rel_path ? tb->rel_path : "");
 }
 
 static void detect_sibling_lrc(const char *abs_dir, const char *rel_dir,
@@ -296,7 +547,9 @@ static void detect_sibling_lrc(const char *abs_dir, const char *rel_dir,
 }
 
 static int scan_recursive(sp_library *lib, const char *abs_dir,
-                          const char *rel_dir, int depth)
+                          const char *rel_dir, int depth,
+                          bool merge_mode, sp_track_meta_cb meta_cb,
+                          void *user_data, size_t *out_added)
 {
     if (depth > SCAN_MAX_DEPTH || lib->count >= SCAN_MAX_TRACKS)
         return 0;
@@ -327,22 +580,34 @@ static int scan_recursive(sp_library *lib, const char *abs_dir,
             continue;
 
         if (S_ISDIR(st.st_mode)) {
-            if (!is_skipped_dir(ent->d_name))
-                (void)scan_recursive(lib, child_abs, child_rel, depth + 1);
+            if (!is_skipped_dir(ent->d_name, depth)) {
+                int rc = scan_recursive(lib, child_abs, child_rel, depth + 1,
+                                        merge_mode, meta_cb, user_data, out_added);
+                if (rc != 0) {
+                    closedir(d);
+                    return rc;
+                }
+            }
         } else if (S_ISREG(st.st_mode) && library_is_audio_ext(ent->d_name)) {
-            sp_track t;
-            memset(&t, 0, sizeof(t));
-            t.id = library_hash_path(child_rel);
-            copy_str(t.rel_path, sizeof(t.rel_path), child_rel);
-            library_path_stem(child_rel, t.title, sizeof(t.title));
-            t.accent_rgb = SPOTIPLAY_DEFAULT_ACCENT;
-            detect_sibling_lrc(abs_dir, rel_dir, ent->d_name,
-                               t.lrc_rel_path, sizeof(t.lrc_rel_path));
-            int err = library_push(lib, &t);
+            if (merge_mode && library_find_by_path(lib, child_rel) != NULL)
+                continue;
+
+            char lrc[SPOTIPLAY_MAX_PATH];
+            detect_sibling_lrc(abs_dir, rel_dir, ent->d_name, lrc, sizeof(lrc));
+
+            sp_track *nt = NULL;
+            int err = library_add_track(lib, library_hash_path(child_rel),
+                                        child_rel, NULL, "", "",
+                                        0, 0, "", SPOTIPLAY_DEFAULT_ACCENT,
+                                        lrc, &nt);
             if (err != 0) {
                 closedir(d);
                 return err;
             }
+            if (meta_cb && nt)
+                meta_cb(lib, child_abs, nt, user_data);
+            if (out_added)
+                ++(*out_added);
         }
     }
 
@@ -355,13 +620,19 @@ int library_scan_dir(sp_library *lib, const char *data_dir, const char *music_ro
     if (!lib || !music_root)
         return -EINVAL;
     library_init_meta(lib, data_dir, music_root);
-    int err = scan_recursive(lib, music_root, "", 0);
+    int err = scan_recursive(lib, music_root, "", 0, false, NULL, NULL, NULL);
     if (err != 0) {
         library_free(lib);
         return err;
     }
-    if (lib->count > 1)
+    if (lib->count > 1) {
         qsort(lib->items, lib->count, sizeof(*lib->items), compare_track_rel_path);
+        err = index_rebuild(lib, lib->count * 2U);
+        if (err != 0) {
+            library_free(lib);
+            return err;
+        }
+    }
     lib->loaded_from_index = false;
     return 0;
 }
@@ -383,76 +654,115 @@ int library_load(sp_library *lib, const char *data_dir, const char *music_root)
     return library_scan_dir(lib, data_dir, music_root);
 }
 
-static int append_idx_str(char **buf, size_t *len, size_t *cap, const char *s)
-{
-    size_t n = strlen(s);
-    if (*len + n + 1 > *cap) {
-        size_t next = (*cap == 0) ? 4096 : (*cap * 2);
-        while (next < *len + n + 1)
-            next *= 2;
-        char *grown = realloc(*buf, next);
-        if (!grown)
-            return -ENOMEM;
-        *buf = grown;
-        *cap = next;
-    }
-    memcpy(*buf + *len, s, n);
-    *len += n;
-    (*buf)[*len] = '\0';
-    return 0;
-}
-
-static int append_idx_escaped(char **buf, size_t *len, size_t *cap, const char *s)
+static void fputs_escaped(FILE *fp, const char *s)
 {
     for (const char *p = s ? s : ""; *p; ++p) {
-        char tmp[3];
-        if (*p == '\\') { tmp[0] = '\\'; tmp[1] = '\\'; tmp[2] = '\0'; }
-        else if (*p == '\t') { tmp[0] = '\\'; tmp[1] = 't'; tmp[2] = '\0'; }
-        else if (*p == '\n') { tmp[0] = '\\'; tmp[1] = 'n'; tmp[2] = '\0'; }
+        if (*p == '\\') fputs("\\\\", fp);
+        else if (*p == '\t') fputs("\\t", fp);
+        else if (*p == '\n') fputs("\\n", fp);
         else if (*p == '\r') continue;
-        else { tmp[0] = *p; tmp[1] = '\0'; }
-        int rc = append_idx_str(buf, len, cap, tmp);
-        if (rc != 0)
-            return rc;
+        else fputc(*p, fp);
     }
-    return 0;
 }
 
+/* Stream library.idx straight to a temp file + fsync + atomic rename so saving
+ * 100k+ tracks uses O(1) RAM instead of building a giant string buffer. */
 int library_save_index(const sp_library *lib, const char *index_path)
 {
     if (!lib || !index_path || !index_path[0])
         return -EINVAL;
-    char *buf = NULL;
-    size_t len = 0, cap = 0;
-    int err = append_idx_str(&buf, &len, &cap, INDEX_HEADER "\n");
-    for (size_t i = 0; i < lib->count && err == 0; ++i) {
-        const sp_track *t = &lib->items[i];
-        char id_s[32];
-        char num_s[64];
-        snprintf(id_s, sizeof(id_s), "TRACK\t%016llx\t", (unsigned long long)t->id);
-        err = append_idx_str(&buf, &len, &cap, id_s);
-        if (err == 0) err = append_idx_escaped(&buf, &len, &cap, t->rel_path);
-        if (err == 0) err = append_idx_str(&buf, &len, &cap, "\t");
-        if (err == 0) err = append_idx_escaped(&buf, &len, &cap, t->title);
-        if (err == 0) err = append_idx_str(&buf, &len, &cap, "\t");
-        if (err == 0) err = append_idx_escaped(&buf, &len, &cap, t->artist);
-        if (err == 0) err = append_idx_str(&buf, &len, &cap, "\t");
-        if (err == 0) err = append_idx_escaped(&buf, &len, &cap, t->album);
-        if (err == 0) {
-            snprintf(num_s, sizeof(num_s), "\t%u\t%u\t%s\t%06X\t",
-                     t->duration_ms, t->sample_rate,
-                     t->cover_hash, (unsigned int)(t->accent_rgb & 0xFFFFFFU));
-            err = append_idx_str(&buf, &len, &cap, num_s);
+
+    size_t plen = strlen(index_path);
+    char *tmp_path = malloc(plen + 8);
+    if (!tmp_path)
+        return -ENOMEM;
+    snprintf(tmp_path, plen + 8, "%s.tmp", index_path);
+
+    FILE *fp = fopen(tmp_path, "wb");
+    if (!fp && errno == ENOENT) {
+        const char *slash = strrchr(tmp_path, '/');
+        if (slash && slash > tmp_path) {
+            char dir_buf[SPOTIPLAY_MAX_PATH * 2];
+            size_t dl = (size_t)(slash - tmp_path);
+            if (dl < sizeof(dir_buf)) {
+                memcpy(dir_buf, tmp_path, dl);
+                dir_buf[dl] = '\0';
+                for (char *p = dir_buf + 1; *p; ++p) {
+                    if (*p == '/') {
+                        *p = '\0';
+                        (void)mkdir(dir_buf, 0755);
+                        *p = '/';
+                    }
+                }
+                (void)mkdir(dir_buf, 0755);
+            }
         }
-        if (err == 0) err = append_idx_escaped(&buf, &len, &cap, t->lrc_rel_path);
-        if (err == 0) err = append_idx_str(&buf, &len, &cap, "\n");
+        fp = fopen(tmp_path, "wb");
     }
-    if (err == 0)
-        err = atomic_write_file(index_path, buf, len);
-    free(buf);
-    return err;
+    if (!fp) {
+        int err = errno ? -errno : -EIO;
+        free(tmp_path);
+        return err;
+    }
+
+    fputs(INDEX_HEADER "\n", fp);
+    for (size_t i = 0; i < lib->count; ++i) {
+        const sp_track *t = &lib->items[i];
+        fprintf(fp, "TRACK\t%016llx\t", (unsigned long long)t->id);
+        fputs_escaped(fp, t->rel_path);
+        fputc('\t', fp);
+        fputs_escaped(fp, t->title);
+        fputc('\t', fp);
+        fputs_escaped(fp, t->artist);
+        fputc('\t', fp);
+        fputs_escaped(fp, t->album);
+        fprintf(fp, "\t%u\t%u\t%s\t%06X\t",
+                t->duration_ms, t->sample_rate,
+                t->cover_hash ? t->cover_hash : "",
+                (unsigned int)(t->accent_rgb & 0xFFFFFFU));
+        fputs_escaped(fp, t->lrc_rel_path);
+        fputc('\n', fp);
+        if (ferror(fp)) {
+            int err = errno ? -errno : -EIO;
+            fclose(fp);
+            unlink(tmp_path);
+            free(tmp_path);
+            return err;
+        }
+    }
+
+    if (fflush(fp) != 0 || ferror(fp)) {
+        int err = errno ? -errno : -EIO;
+        fclose(fp);
+        unlink(tmp_path);
+        free(tmp_path);
+        return err;
+    }
+    if (fsync(fileno(fp)) != 0) {
+        int err = errno ? -errno : -EIO;
+        fclose(fp);
+        unlink(tmp_path);
+        free(tmp_path);
+        return err;
+    }
+    if (fclose(fp) != 0) {
+        int err = errno ? -errno : -EIO;
+        unlink(tmp_path);
+        free(tmp_path);
+        return err;
+    }
+    if (rename(tmp_path, index_path) != 0) {
+        int err = errno ? -errno : -EIO;
+        unlink(tmp_path);
+        free(tmp_path);
+        return err;
+    }
+    free(tmp_path);
+    return 0;
 }
 
+/* Single-pass additive rescan: walks music_root directly against lib's O(1) path
+ * hash table — zero second full library copy allocated in RAM. */
 int library_rescan_merge(sp_library *lib, sp_track_meta_cb meta_cb, void *user_data,
                          size_t *out_added)
 {
@@ -461,41 +771,25 @@ int library_rescan_merge(sp_library *lib, sp_track_meta_cb meta_cb, void *user_d
     if (!lib || !lib->music_root[0])
         return -EINVAL;
 
-    sp_library scanned;
-    int rc = library_scan_dir(&scanned, lib->data_dir, lib->music_root);
-    if (rc != 0)
-        return rc;
-
-    size_t added = 0;
-    for (size_t i = 0; i < scanned.count; ++i) {
-        sp_track nt = scanned.items[i];
-        if (library_find_by_path(lib, nt.rel_path) != NULL)
-            continue;
-        if (meta_cb) {
-            char abs_path[SPOTIPLAY_MAX_PATH * 2];
-            if (library_track_abs_path(lib, &nt, abs_path, sizeof(abs_path)) == 0)
-                meta_cb(abs_path, &nt, user_data);
-        }
-        if (!nt.title[0])
-            library_path_stem(nt.rel_path, nt.title, sizeof(nt.title));
-        rc = library_push(lib, &nt);
-        if (rc != 0) {
-            library_free(&scanned);
-            return rc;
-        }
-        ++added;
+    if (!lib->index_map && lib->count > 0) {
+        int irc = index_rebuild(lib, lib->count * 2U);
+        if (irc != 0)
+            return irc;
     }
 
-    library_free(&scanned);
+    size_t added = 0;
+    int rc = scan_recursive(lib, lib->music_root, "", 0, true, meta_cb, user_data, &added);
     if (out_added)
         *out_added = added;
-    return 0;
+    return rc;
 }
 
 void library_free(sp_library *lib)
 {
     if (!lib)
         return;
+    index_free(lib);
+    pool_free(lib);
     free(lib->items);
     lib->items = NULL;
     lib->count = 0;
@@ -505,8 +799,20 @@ void library_free(sp_library *lib)
 
 int library_index_by_id(const sp_library *lib, uint64_t id)
 {
-    if (!lib)
+    if (!lib || lib->count == 0)
         return -1;
+    const sp_lib_index *ix = (const sp_lib_index *)lib->index_map;
+    if (ix && ix->cap > 0 && ix->id_slots) {
+        size_t mask = ix->cap - 1;
+        size_t pos = (size_t)(mix_u64(id) & mask);
+        while (ix->id_slots[pos] != 0) {
+            size_t idx = (size_t)(ix->id_slots[pos] - 1U);
+            if (idx < lib->count && lib->items[idx].id == id)
+                return (int)idx;
+            pos = (pos + 1) & mask;
+        }
+        return -1;
+    }
     for (size_t i = 0; i < lib->count; ++i) {
         if (lib->items[i].id == id)
             return (int)i;
@@ -522,10 +828,25 @@ const sp_track *library_find_by_id(const sp_library *lib, uint64_t id)
 
 const sp_track *library_find_by_path(const sp_library *lib, const char *rel_path)
 {
-    if (!lib || !rel_path)
+    if (!lib || !rel_path || lib->count == 0)
         return NULL;
+    const sp_lib_index *ix = (const sp_lib_index *)lib->index_map;
+    if (ix && ix->cap > 0 && ix->path_slots) {
+        size_t mask = ix->cap - 1;
+        uint64_t ph = library_hash_path(rel_path);
+        size_t pos = (size_t)(mix_u64(ph) & mask);
+        while (ix->path_slots[pos] != 0) {
+            size_t idx = (size_t)(ix->path_slots[pos] - 1U);
+            if (idx < lib->count && lib->items[idx].rel_path &&
+                strcmp(lib->items[idx].rel_path, rel_path) == 0) {
+                return &lib->items[idx];
+            }
+            pos = (pos + 1) & mask;
+        }
+        return NULL;
+    }
     for (size_t i = 0; i < lib->count; ++i) {
-        if (strcmp(lib->items[i].rel_path, rel_path) == 0)
+        if (lib->items[i].rel_path && strcmp(lib->items[i].rel_path, rel_path) == 0)
             return &lib->items[i];
     }
     return NULL;
@@ -535,7 +856,7 @@ const char *library_track_title(const sp_track *track, char *buf, size_t buf_siz
 {
     if (!track)
         return "Unknown Title";
-    if (track->title[0])
+    if (track->title && track->title[0])
         return track->title;
     if (buf && buf_size > 0) {
         library_path_stem(track->rel_path, buf, buf_size);
@@ -547,7 +868,7 @@ const char *library_track_title(const sp_track *track, char *buf, size_t buf_siz
 
 const char *library_track_artist(const sp_track *track)
 {
-    if (!track || !track->artist[0])
+    if (!track || !track->artist || !track->artist[0])
         return "Unknown Artist";
     return track->artist;
 }
@@ -555,7 +876,7 @@ const char *library_track_artist(const sp_track *track)
 int library_track_abs_path(const sp_library *lib, const sp_track *track,
                            char *out, size_t out_size)
 {
-    if (!lib || !track || !out || out_size == 0)
+    if (!lib || !track || !track->rel_path || !out || out_size == 0)
         return -EINVAL;
     int n = snprintf(out, out_size, "%s/%s", lib->music_root, track->rel_path);
     if (n < 0 || n >= (int)out_size)

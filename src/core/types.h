@@ -27,23 +27,27 @@ typedef struct {
     uint16_t flags;
 } spim_header;
 
+/* Compact track record: strings live in the owning sp_library's immutable
+ * chunked string pool, so pointers stay valid until library_free() (~10x+ less RAM). */
 typedef struct {
     uint64_t id;
-    char rel_path[SPOTIPLAY_MAX_PATH];
-    char title[SPOTIPLAY_MAX_TEXT];
-    char artist[SPOTIPLAY_MAX_TEXT];
-    char album[SPOTIPLAY_MAX_TEXT];
+    const char *rel_path;
+    const char *title;
+    const char *artist;
+    const char *album;
+    const char *cover_hash;
+    const char *lrc_rel_path;
     uint32_t duration_ms;
     uint32_t sample_rate;
-    char cover_hash[SPOTIPLAY_COVER_HASH_LEN + 1];
     uint32_t accent_rgb;
-    char lrc_rel_path[SPOTIPLAY_MAX_PATH];
 } sp_track;
 
 typedef struct {
     sp_track *items;
     size_t count;
     size_t capacity;
+    void *str_pool;  /* Opaque immutable chunked string arena (sp_str_pool). */
+    void *index_map; /* Opaque open-addressing id/path hash tables (sp_lib_index). */
     char music_root[SPOTIPLAY_MAX_PATH];
     char data_dir[SPOTIPLAY_MAX_PATH];
     bool loaded_from_index;

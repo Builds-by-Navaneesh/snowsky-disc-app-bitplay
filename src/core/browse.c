@@ -26,8 +26,8 @@ static void copy_str(char *dst, size_t dst_size, const char *src)
 static const char *group_key(const sp_track *t, sp_browse_mode mode)
 {
     if (mode == SP_BROWSE_ARTISTS)
-        return t->artist[0] ? t->artist : "Unknown Artist";
-    return t->album[0] ? t->album : "Unknown Album";
+        return (t->artist && t->artist[0]) ? t->artist : "Unknown Artist";
+    return (t->album && t->album[0]) ? t->album : "Unknown Album";
 }
 
 static int cmp_group(const void *a, const void *b)
@@ -124,7 +124,7 @@ int browse_build_groups(const sp_library *lib, sp_browse_mode mode, sp_browse_li
         }
         if (found < out->count) {
             ++out->items[found].track_count;
-            if (!out->items[found].cover_hash[0] && t->cover_hash[0])
+            if (!out->items[found].cover_hash[0] && t->cover_hash && t->cover_hash[0])
                 copy_str(out->items[found].cover_hash, sizeof(out->items[found].cover_hash), t->cover_hash);
         } else {
             if (out->count >= out->capacity) {
@@ -141,7 +141,7 @@ int browse_build_groups(const sp_library *lib, sp_browse_mode mode, sp_browse_li
             memset(ng, 0, sizeof(*ng));
             copy_str(ng->name, sizeof(ng->name), key);
             ng->track_count = 1;
-            if (t->cover_hash[0])
+            if (t->cover_hash && t->cover_hash[0])
                 copy_str(ng->cover_hash, sizeof(ng->cover_hash), t->cover_hash);
         }
     }

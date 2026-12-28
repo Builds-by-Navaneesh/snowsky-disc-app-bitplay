@@ -61,7 +61,7 @@ static int sb_append_fmt_line(str_buf *sb, const sp_track *t)
     snprintf(head, sizeof(head), "#EXTINF:%ld,", sec);
 
     int rc = sb_append(sb, head);
-    if (rc == 0 && t->artist[0]) {
+    if (rc == 0 && t->artist && t->artist[0]) {
         rc = sb_append(sb, t->artist);
         if (rc == 0)
             rc = sb_append(sb, " - ");
@@ -164,17 +164,27 @@ void m3u_sanitize_filename(const char *name, char *out, size_t out_size)
     }
 }
 
-int m3u_playlists_dir(const char *music_root, char *out, size_t out_size)
+static int join_root_subdir(const char *root, const char *subdir, char *out, size_t out_size)
 {
-    if (!music_root || !music_root[0] || !out || out_size == 0)
+    if (!root || !root[0] || !subdir || !out || out_size == 0)
         return -EINVAL;
-    size_t len = strlen(music_root);
-    while (len > 1 && music_root[len - 1] == '/')
+    size_t len = strlen(root);
+    while (len > 1 && root[len - 1] == '/')
         --len;
-    int n = snprintf(out, out_size, "%.*s/Playlists", (int)len, music_root);
+    int n = snprintf(out, out_size, "%.*s/%s", (int)len, root, subdir);
     if (n < 0 || (size_t)n >= out_size)
         return -ENAMETOOLONG;
     return 0;
+}
+
+int m3u_import_dir(const char *root, char *out, size_t out_size)
+{
+    return join_root_subdir(root, SP_IMPORT_DIR_NAME, out, out_size);
+}
+
+int m3u_export_dir(const char *root, char *out, size_t out_size)
+{
+    return join_root_subdir(root, SP_EXPORT_DIR_NAME, out, out_size);
 }
 
 static bool has_ext_ci(const char *name, const char *ext)
@@ -209,7 +219,7 @@ int m3u_list_files(const char *music_root, sp_m3u_file_list *out_list)
     memset(out_list, 0, sizeof(*out_list));
 
     char dir_path[SPOTIPLAY_MAX_PATH * 2];
-    int rc = m3u_playlists_dir(music_root, dir_path, sizeof(dir_path));
+    int rc = m3u_import_dir(music_root, dir_path, sizeof(dir_path));
     if (rc != 0)
         return rc;
 
@@ -310,7 +320,7 @@ int m3u_export_playlist(const sp_playlist_store *store, uint32_t playlist_id,
     }
 
     char dir_path[SPOTIPLAY_MAX_PATH * 2];
-    rc = m3u_playlists_dir(lib->music_root, dir_path, sizeof(dir_path));
+    rc = m3u_export_dir(lib->music_root, dir_path, sizeof(dir_path));
     if (rc != 0) {
         free(sb.data);
         return rc;
@@ -477,7 +487,7 @@ static bool matches_title_artist(const sp_track *t, const char *display)
     const char *title = library_track_title(t, stem, sizeof(stem));
 
     /* Empty artist case: "#EXTINF:<sec>,<title>" (even when title contains " - "). */
-    if (!t->artist[0]) {
+    if (!t->artist || !t->artist[0]) {
         if (strcasecmp(title, display) == 0)
             return true;
         /* Also accept explicit empty artist prefix " - <title>". */

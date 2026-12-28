@@ -62,4 +62,11 @@ int playlists_find_track_pos(const sp_playlist_store *store, uint32_t id,
 const sp_track *playlists_lead_track_with_cover(const sp_playlist_store *store,
                                                 uint32_t id, const sp_library *lib);
 
+/* Create/sync playlists from immediate parent folder names of tracks in lib.
+ * Tracks at the SD root (no '/' in rel_path) remain in All Songs only.
+ * Existing playlists matching a folder name (case-insensitive) preserve their
+ * saved order and only append newly discovered tracks (deduplicated). */
+int playlists_sync_folders(sp_playlist_store *store, const sp_library *lib,
+                           size_t *out_created, size_t *out_added);
+
 #endif /* SPOTIPLAY_PLAYLIST_H */

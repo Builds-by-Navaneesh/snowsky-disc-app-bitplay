@@ -13,6 +13,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 
 #define TOAST_DURATION_MS    1800U
 #define VOLUME_POPUP_MS      1400U
@@ -699,6 +700,7 @@ void ui_init(sp_library *lib, const char *data_dir)
     g_filter_title[0] = '\0';
 
     if (data_dir && data_dir[0]) {
+        (void)mkdir(data_dir, 0755);
         snprintf(g_data_dir, sizeof(g_data_dir), "%s", data_dir);
         snprintf(g_state_path, sizeof(g_state_path), "%s/state.dat", data_dir);
         snprintf(g_playlists_path, sizeof(g_playlists_path), "%s/playlists.dat", data_dir);
@@ -714,6 +716,15 @@ void ui_init(sp_library *lib, const char *data_dir)
         g_settings_path[0] = '\0';
         g_liked_path[0] = '\0';
         g_index_path[0] = '\0';
+    }
+
+    /* Ensure root "playlists import" and "playlists export" folders exist on launch. */
+    if (lib && lib->music_root[0]) {
+        char pdir[SPOTIPLAY_MAX_PATH * 2];
+        if (m3u_import_dir(lib->music_root, pdir, sizeof(pdir)) == 0)
+            (void)mkdir(pdir, 0755);
+        if (m3u_export_dir(lib->music_root, pdir, sizeof(pdir)) == 0)
+            (void)mkdir(pdir, 0755);
     }
 
     liked_init(&g_liked);
@@ -1554,10 +1565,11 @@ bool ui_poweroff_requested(void)
     return g_poweroff_requested;
 }
 
-static void rescan_meta_cb(const char *abs_path, sp_track *io_track, void *user_data)
+static void rescan_meta_cb(sp_library *lib, const char *abs_path,
+                           sp_track *io_track, void *user_data)
 {
     (void)user_data;
-    if (!abs_path || !io_track)
+    if (!lib || !abs_path || !io_track)
         return;
     char title[SPOTIPLAY_MAX_TEXT] = { 0 };
     char artist[SPOTIPLAY_MAX_TEXT] = { 0 };
@@ -1568,12 +1580,7 @@ static void rescan_meta_cb(const char *abs_path, sp_track *io_track, void *user_
                                    &dur_ms, &rate_hz)) {
         return;
     }
-    if (title[0])
-        snprintf(io_track->title, sizeof(io_track->title), "%s", title);
-    if (artist[0])
-        snprintf(io_track->artist, sizeof(io_track->artist), "%s", artist);
-    if (album[0])
-        snprintf(io_track->album, sizeof(io_track->album), "%s", album);
+    library_track_set_meta(lib, io_track, title, artist, album);
     if (dur_ms > 0)
         io_track->duration_ms = dur_ms;
     if (rate_hz > 0)
@@ -1607,7 +1614,7 @@ void ui_rescan_library(void)
             continue;
 
         if (t->duration_ms == 0 || !t->artist[0]) {
-            rescan_meta_cb(abs_path, t, NULL);
+            rescan_meta_cb(g_lib, abs_path, t, NULL);
             ++updated;
         }
 
@@ -1617,8 +1624,7 @@ void ui_rescan_library(void)
             bool newly_baked = false;
             if (art_baker_ensure_for_track(abs_path, g_data_dir, hash, &accent, &newly_baked)) {
                 if (hash[0]) {
-                    snprintf(t->cover_hash, sizeof(t->cover_hash), "%s", hash);
-                    t->accent_rgb = accent;
+                    library_track_set_cover(g_lib, t, hash, accent);
                     ++updated;
                 }
                 if (newly_baked)
@@ -1627,14 +1633,21 @@ void ui_rescan_library(void)
         }
     }
 
-    if (added == 0 && updated == 0 && covers_baked == 0) {
+    size_t pls_created = 0;
+    size_t pls_added = 0;
+    (void)playlists_sync_folders(&g_playlists, g_lib, &pls_created, &pls_added);
+
+    if (added == 0 && updated == 0 && covers_baked == 0 &&
+        pls_created == 0 && pls_added == 0) {
         ui_show_toast("Library up to date");
         return;
     }
-    if (g_index_path[0]) {
+    if (g_index_path[0] && (added > 0 || updated > 0 || covers_baked > 0)) {
         if (library_save_index(g_lib, g_index_path) != 0)
             ui_show_toast("Save failed (library)");
     }
+    if (pls_created > 0 || pls_added > 0)
+        ui_save_playlists_now();
     if (g_player.playlist_id == SP_PLAYLIST_ALL_ID) {
         player_logic_set_track_count(&g_player, g_lib->count);
         sync_gapless_next();
@@ -1643,10 +1656,16 @@ void ui_rescan_library(void)
     screen_browse_reload();
     screen_playlist_reload();
     char msg[64];
-    if (added > 0 && covers_baked > 0)
+    if (added > 0 && pls_created > 0)
+        snprintf(msg, sizeof(msg), "+%u songs, %u lists", (unsigned)added, (unsigned)pls_created);
+    else if (added > 0 && covers_baked > 0)
         snprintf(msg, sizeof(msg), "+%u songs, %u covers", (unsigned)added, (unsigned)covers_baked);
     else if (added > 0)
         snprintf(msg, sizeof(msg), "Added %u new %s", (unsigned)added, added == 1 ? "song" : "songs");
+    else if (pls_created > 0)
+        snprintf(msg, sizeof(msg), "Created %u %s", (unsigned)pls_created, pls_created == 1 ? "playlist" : "playlists");
+    else if (pls_added > 0)
+        snprintf(msg, sizeof(msg), "+%u to folder lists", (unsigned)pls_added);
     else if (covers_baked > 0)
         snprintf(msg, sizeof(msg), "Baked %u %s", (unsigned)covers_baked, covers_baked == 1 ? "cover" : "covers");
     else
@@ -2153,12 +2172,12 @@ void ui_prompt_import_playlist(void)
     }
     sp_m3u_file_list files;
     if (m3u_list_files(g_lib->music_root, &files) != 0) {
-        ui_show_toast("Cannot read Playlists");
+        ui_show_toast("Cannot read imports");
         return;
     }
     if (files.count == 0) {
         m3u_file_list_free(&files);
-        ui_show_toast("No playlists in folder");
+        ui_show_toast("No files in imports");
         return;
     }
     overlays_show_m3u_picker(&files);
@@ -2170,7 +2189,7 @@ void ui_import_m3u_file(const char *m3u_name)
     if (!g_lib || !m3u_name || !m3u_name[0])
         return;
     char dir_path[SPOTIPLAY_MAX_PATH * 2];
-    if (m3u_playlists_dir(g_lib->music_root, dir_path, sizeof(dir_path)) != 0)
+    if (m3u_import_dir(g_lib->music_root, dir_path, sizeof(dir_path)) != 0)
         return;
     char full_path[SPOTIPLAY_MAX_PATH * 2];
     int n = snprintf(full_path, sizeof(full_path), "%s/%s", dir_path, m3u_name);

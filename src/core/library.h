@@ -23,15 +23,36 @@ int library_load_index(sp_library *lib, const char *index_path,
 /* Recursive fallback directory scan (for when library.idx is absent). */
 int library_scan_dir(sp_library *lib, const char *data_dir, const char *music_root);
 
-/* Non-destructive additive rescan: keeps all existing entries/covers intact and appends
- * newly found audio files. Optional meta_cb fills tags on newly discovered files. */
-typedef void (*sp_track_meta_cb)(const char *abs_path, sp_track *io_track, void *user_data);
+/* Non-destructive additive rescan: walks music_root directly against the existing
+ * O(1) path hash table (no second full library copy in RAM) and appends only new files.
+ * Optional meta_cb fills tags on newly discovered files. */
+typedef void (*sp_track_meta_cb)(sp_library *lib, const char *abs_path,
+                                 sp_track *io_track, void *user_data);
 int library_rescan_merge(sp_library *lib, sp_track_meta_cb meta_cb, void *user_data,
                          size_t *out_added);
 int library_save_index(const sp_library *lib, const char *index_path);
 
+/* Intern a UTF-8 string into the library's immutable chunked string pool.
+ * Empty/NULL strings return a shared static "". */
+const char *library_intern_str(sp_library *lib, const char *s);
+
+/* Append a track with all strings interned and register it in the O(1) hash tables. */
+int library_add_track(sp_library *lib, uint64_t id, const char *rel_path,
+                      const char *title, const char *artist, const char *album,
+                      uint32_t duration_ms, uint32_t sample_rate,
+                      const char *cover_hash, uint32_t accent_rgb,
+                      const char *lrc_rel_path, sp_track **out_track);
+
+/* Update track strings via the library string pool (never mutates arena in place). */
+void library_track_set_meta(sp_library *lib, sp_track *track,
+                            const char *title, const char *artist, const char *album);
+void library_track_set_cover(sp_library *lib, sp_track *track,
+                             const char *cover_hash, uint32_t accent_rgb);
+void library_track_set_lrc(sp_library *lib, sp_track *track, const char *lrc_rel_path);
+
 void library_free(sp_library *lib);
 
+/* O(1) hash-indexed lookups (safe fallbacks if hash table is absent). */
 const sp_track *library_find_by_id(const sp_library *lib, uint64_t id);
 const sp_track *library_find_by_path(const sp_library *lib, const char *rel_path);
 int library_index_by_id(const sp_library *lib, uint64_t id);

@@ -1,10 +1,12 @@
 #include "core/atomic_io.h"
 #include "core/library.h"
+#include "core/playlist.h"
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <time.h>
 #include <unistd.h>
 
 static int g_failures;
@@ -66,6 +68,14 @@ static void test_atomic_io_roundtrip(const char *tmp_dir)
     snprintf(tmp_path, sizeof(tmp_path), "%s.tmp", path);
     struct stat st;
     CHECK(stat(tmp_path, &st) != 0);
+
+    /* Fresh install: atomic_write_file auto-creates missing parent directories. */
+    char nested[600];
+    snprintf(nested, sizeof(nested), "%s/fresh/data/state.dat", tmp_dir);
+    CHECK(atomic_write_file(nested, "ok", 2) == 0);
+    got = read_entire_file(nested, 64, &len);
+    CHECK(got != NULL && len == 2 && strcmp(got, "ok") == 0);
+    free(got);
 }
 
 static void test_index_load_and_fallbacks(const char *tmp_dir)
@@ -148,6 +158,153 @@ static void test_scan_dir_fallback(const char *tmp_dir)
     library_free(&lib);
 }
 
+static void test_root_scan_and_folder_playlists(const char *tmp_dir)
+{
+    char sd[512], fa[560], fb[560], apps[560], imp[560], exp[560], p[640];
+    snprintf(sd, sizeof(sd), "%s/sdroot", tmp_dir);
+    snprintf(fa, sizeof(fa), "%s/Folder A", sd);
+    snprintf(fb, sizeof(fb), "%s/Folder B", sd);
+    snprintf(apps, sizeof(apps), "%s/apps", sd);
+    snprintf(imp, sizeof(imp), "%s/playlists import", sd);
+    snprintf(exp, sizeof(exp), "%s/playlists export", sd);
+    mkdir(sd, 0755);
+    mkdir(fa, 0755);
+    mkdir(fb, 0755);
+    mkdir(apps, 0755);
+    mkdir(imp, 0755);
+    mkdir(exp, 0755);
+
+    snprintf(p, sizeof(p), "%s/a1.flac", fa); touch_file(p);
+    snprintf(p, sizeof(p), "%s/a2.mp3", fa); touch_file(p);
+    snprintf(p, sizeof(p), "%s/b1.wav", fb); touch_file(p);
+    snprintf(p, sizeof(p), "%s/loose.flac", sd); touch_file(p);
+    snprintf(p, sizeof(p), "%s/ignore_app.mp3", apps); touch_file(p);
+    snprintf(p, sizeof(p), "%s/ignore_imp.mp3", imp); touch_file(p);
+    snprintf(p, sizeof(p), "%s/ignore_exp.mp3", exp); touch_file(p);
+
+    sp_library lib;
+    CHECK(library_scan_dir(&lib, tmp_dir, sd) == 0);
+    CHECK(lib.count == 4); /* a1, a2, b1, loose — apps/imports/exports skipped */
+
+    sp_playlist_store pls;
+    playlists_init(&pls);
+    size_t created = 0, added = 0;
+    CHECK(playlists_sync_folders(&pls, &lib, &created, &added) == 0);
+    CHECK(created == 2);
+    CHECK(added == 3); /* loose.flac stays in All songs only */
+    CHECK(pls.count == 2);
+    CHECK(strcmp(pls.items[0].name, "Folder A") == 0 && pls.items[0].count == 2);
+    CHECK(strcmp(pls.items[1].name, "Folder B") == 0 && pls.items[1].count == 1);
+
+    /* Reorder Folder A, add a3.flac, rescan -> preserves custom order, appends a3, no dupes. */
+    CHECK(playlists_move(&pls, pls.items[0].id, 1, 0) == 0);
+    snprintf(p, sizeof(p), "%s/a3.flac", fa); touch_file(p);
+    size_t new_tracks = 0;
+    CHECK(library_rescan_merge(&lib, NULL, NULL, &new_tracks) == 0 && new_tracks == 1);
+    CHECK(playlists_sync_folders(&pls, &lib, &created, &added) == 0);
+    CHECK(created == 0);
+    CHECK(added == 1);
+    CHECK(pls.items[0].count == 3);
+    CHECK(strcmp(pls.items[0].items[0].rel_path, "Folder A/a2.mp3") == 0);
+    CHECK(strcmp(pls.items[0].items[1].rel_path, "Folder A/a1.flac") == 0);
+    CHECK(strcmp(pls.items[0].items[2].rel_path, "Folder A/a3.flac") == 0);
+
+    playlists_free(&pls);
+    library_free(&lib);
+}
+
+static double now_ms(void)
+{
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (double)ts.tv_sec * 1000.0 + (double)ts.tv_nsec / 1000000.0;
+}
+
+static void test_large_scale_60k(const char *tmp_dir)
+{
+    enum { N_FOLDERS = 1000, PER_FOLDER = 60, TOTAL = N_FOLDERS * PER_FOLDER };
+    sp_library lib;
+    memset(&lib, 0, sizeof(lib));
+    snprintf(lib.music_root, sizeof(lib.music_root), "%s/sd60k", tmp_dir);
+    snprintf(lib.data_dir, sizeof(lib.data_dir), "%s", tmp_dir);
+
+    double t0 = now_ms();
+    char rel[128], title[64], artist[64], album[64];
+    for (int f = 0; f < N_FOLDERS; ++f) {
+        snprintf(artist, sizeof(artist), "Artist %04d", f);
+        snprintf(album, sizeof(album), "Album %04d", f);
+        for (int s = 0; s < PER_FOLDER; ++s) {
+            snprintf(rel, sizeof(rel), "Folder_%04d/track_%02d.flac", f, s);
+            snprintf(title, sizeof(title), "Track %02d of %04d", s, f);
+            int rc = library_add_track(&lib, library_hash_path(rel), rel, title,
+                                       artist, album, 210000U + (uint32_t)s, 48000U,
+                                       "0123456789abcdef", 0xFF3B3BU, "", NULL);
+            if (rc != 0) {
+                CHECK(rc == 0);
+                library_free(&lib);
+                return;
+            }
+        }
+    }
+    double t_build = now_ms() - t0;
+    CHECK(lib.count == TOTAL);
+
+    /* Streaming save + streaming reload. */
+    char idx_path[512];
+    snprintf(idx_path, sizeof(idx_path), "%s/library_60k.idx", tmp_dir);
+    double t1 = now_ms();
+    CHECK(library_save_index(&lib, idx_path) == 0);
+    double t_save = now_ms() - t1;
+
+    sp_library loaded;
+    double t2 = now_ms();
+    CHECK(library_load_index(&loaded, idx_path, tmp_dir, lib.music_root) == 0);
+    double t_load = now_ms() - t2;
+    CHECK(loaded.count == TOTAL);
+
+    /* Verify O(1) lookups across boundaries + missing keys. */
+    const int probes[] = { 0, 1, 12345, 33333, 59998, 59999 };
+    double t3 = now_ms();
+    for (size_t i = 0; i < sizeof(probes) / sizeof(probes[0]); ++i) {
+        int idx = probes[i];
+        const sp_track *orig = &lib.items[idx];
+        const sp_track *by_id = library_find_by_id(&loaded, orig->id);
+        const sp_track *by_p = library_find_by_path(&loaded, orig->rel_path);
+        CHECK(by_id != NULL && by_p == by_id);
+        CHECK(strcmp(by_id->title, orig->title) == 0);
+        CHECK(strcmp(by_id->artist, orig->artist) == 0);
+        CHECK(strcmp(by_id->album, orig->album) == 0);
+        CHECK(by_id->duration_ms == orig->duration_ms);
+        CHECK(library_index_by_id(&loaded, orig->id) == idx);
+    }
+    CHECK(library_find_by_id(&loaded, 0xDEADBEEFULL) == NULL);
+    CHECK(library_find_by_path(&loaded, "NoSuchFolder/nope.flac") == NULL);
+    double t_lookup = now_ms() - t3;
+
+    /* Folder playlist sync on 60k tracks / 1,000 folders (run twice -> idempotent). */
+    sp_playlist_store pls;
+    playlists_init(&pls);
+    size_t created = 0, added = 0;
+    double t4 = now_ms();
+    CHECK(playlists_sync_folders(&pls, &loaded, &created, &added) == 0);
+    double t_sync1 = now_ms() - t4;
+    CHECK(created == N_FOLDERS);
+    CHECK(added == TOTAL);
+    CHECK(pls.count == N_FOLDERS);
+
+    double t5 = now_ms();
+    CHECK(playlists_sync_folders(&pls, &loaded, &created, &added) == 0);
+    double t_sync2 = now_ms() - t5;
+    CHECK(created == 0 && added == 0 && pls.count == N_FOLDERS);
+
+    printf("[scale-60k] sizeof(sp_track)=%zu B | build=%.1f ms save=%.1f ms load=%.1f ms lookup=%.3f ms sync1=%.1f ms sync2=%.1f ms\n",
+           sizeof(sp_track), t_build, t_save, t_load, t_lookup, t_sync1, t_sync2);
+
+    playlists_free(&pls);
+    library_free(&loaded);
+    library_free(&lib);
+}
+
 int run_library_tests(void)
 {
     g_failures = 0;
@@ -162,6 +319,8 @@ int run_library_tests(void)
     test_atomic_io_roundtrip(tmp_dir);
     test_index_load_and_fallbacks(tmp_dir);
     test_scan_dir_fallback(tmp_dir);
+    test_root_scan_and_folder_playlists(tmp_dir);
+    test_large_scale_60k(tmp_dir);
 
     /* Best-effort cleanup. */
     char cmd[256];

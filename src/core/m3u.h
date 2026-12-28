@@ -28,18 +28,24 @@ typedef struct {
     char missing_path[SPOTIPLAY_MAX_PATH * 2]; /* Non-empty if -missing.txt was written. */
 } sp_m3u_import_result;
 
-/* Build <music_root>/Playlists in out. Returns 0 on success. */
-int m3u_playlists_dir(const char *music_root, char *out, size_t out_size);
+#define SP_IMPORT_DIR_NAME "playlists import"
+#define SP_EXPORT_DIR_NAME "playlists export"
+
+/* Build <sd_root>/playlists import in out. Returns 0 on success. */
+int m3u_import_dir(const char *root, char *out, size_t out_size);
+
+/* Build <sd_root>/playlists export in out. Returns 0 on success. */
+int m3u_export_dir(const char *root, char *out, size_t out_size);
 
 /* Sanitize a playlist name into a FAT32/UTF-8-safe filename stem (no extension). */
 void m3u_sanitize_filename(const char *name, char *out, size_t out_size);
 
-/* List .m3u / .m3u8 / .csv files inside <music_root>/Playlists (sorted case-insensitively).
+/* List .m3u / .m3u8 / .csv files inside <sd_root>/playlists import (sorted case-insensitively).
  * Missing folder succeeds with count == 0. */
 int m3u_list_files(const char *music_root, sp_m3u_file_list *out_list);
 void m3u_file_list_free(sp_m3u_file_list *list);
 
-/* Export a user playlist atomically to <music_root>/Playlists/<sanitized>.m3u8.
+/* Export a user playlist atomically to <sd_root>/playlists export/<sanitized>.m3u8.
  * Never overwrites an existing file; appends " (2)", " (3)", ... on collision.
  * Preserves saved playlist order strictly and omits placeholder artist strings. */
 int m3u_export_playlist(const sp_playlist_store *store, uint32_t playlist_id,

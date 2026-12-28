@@ -1,6 +1,6 @@
 # BitPlay for FiiO SNOWSKY DISC
 
-**BitPlay** is a standalone native music player app for the **FiiO SNOWSKY DISC** running **stock firmware (V2.73+ native microSD app support, no custom firmware flashing required)**. Built in C11 with LVGL 8.4 for the 360×360 round LCD, BitPlay fills the key features missing from the default Snowsky Disc player: custom-order playlists that strictly preserve your saved order, a fast Play Next / Up Next queue, Spotify/Exportify `.csv` and `.m3u`/`.m3u8` playlist import, `.m3u8` playlist export, FLAC/MP3/WAV playback up to 384 kHz, same-rate gapless playback, synced `.lrc` lyrics with tap-to-seek, a spinning full-round vinyl view, a 10-band double-precision EQ with custom presets, dual CS43131 DAC filter and DRE controls, and remappable physical hardware buttons — all wrapped in an **easy-to-use, industrial monochrome minimalist UI** with pure-black surfaces and dot-matrix typography.
+**BitPlay** is a standalone native music player app for the **FiiO SNOWSKY DISC** running **stock firmware (V2.73+ native microSD app support, no custom firmware flashing required)**. Built in C11 with LVGL 8.4 for the 360×360 round LCD, BitPlay fills the key features missing from the default Snowsky Disc player: automatic folder playlists and custom-order playlists that strictly preserve your saved order, a fast Play Next / Up Next queue, Spotify/Exportify `.csv` and `.m3u`/`.m3u8` playlist import, `.m3u8` playlist export, whole-SD-card scanning built for massive libraries, FLAC/MP3/WAV playback up to 384 kHz, same-rate gapless playback, synced `.lrc` lyrics with tap-to-seek, a spinning full-round vinyl view, a 10-band double-precision EQ with custom presets, dual CS43131 DAC filter and DRE controls, and remappable physical hardware buttons — all wrapped in an **easy-to-use, industrial monochrome minimalist UI** with pure-black surfaces and dot-matrix typography.
 
 Because BitPlay runs as a native self-managed app (`audio_mode: "self"`) directly from your microSD card, it never modifies firmware or system files and hands audio and display control cleanly back to the stock player on exit.
 
@@ -16,14 +16,24 @@ Because BitPlay runs as a native self-managed app (`audio_mode: "self"`) directl
 
 ---
 
+## What's New in v1.1.0
+
+- **Whole-SD-card scanning + auto folder playlists:** No more mandatory `Music/` folder — BitPlay scans audio folders anywhere on the microSD card (up to 12 levels deep) and automatically creates one playlist per immediate parent folder containing music during **Scan**. Loose files at the SD card root stay in `All songs`.
+- **Unified import/export folders (auto-created on launch):** BitPlay automatically creates **`playlists import/`** and **`playlists export/`** at the microSD root the first time you open the app.
+- **Large-library engine (60,000+ tracks tested):** Compact `sp_track` records (`48 B` on MIPS) backed by a 64 KB chunked string pool, O(1) ID/path hash tables, streaming `library.idx` load/save (no `16 MiB` index cap), and in-place rescan merge — raising the scan cap from `10,000` to **`500,000` tracks**.
+- **Smooth virtualized Home scrolling:** Rebuilt Home with the same 7-slot virtualized pool, direct row positioning (no nested flex reflow), dirty-value caching, and `160 ms` ease-out snap animation as track lists so scrolling stays smooth even with dozens of folder playlists.
+- **Fresh-install save & cover-art fix:** Automatically creates `apps/BitPlay/data/` and parent directories on launch and before atomic writes, index saves, and cover baking — fixing `"Save failed (state)"` and missing cover art on brand-new installs.
+
+---
+
 ## Quick Setup (2 Minutes — No Flashing)
 
 ### 1. Download & Extract
-Download `BitPlay-v1.0.0.zip` (or the latest release) from [Releases](https://github.com/navaneesh1713/snowsky-disc-app-bitplay/releases/latest) and extract the **`BitPlay`** folder into **`apps/BitPlay/`** on your microSD card.
+Download `BitPlay-v1.1.0.zip` (or the latest release) from [Releases](https://github.com/navaneesh1713/snowsky-disc-app-bitplay/releases/latest) and extract the **`BitPlay`** folder into **`apps/BitPlay/`** on your microSD card.
 
-### 2. Put Your Music & Playlists in the Exact microSD Folders
+### 2. microSD Folder Layout
 
-**CRITICAL: Songs and playlist files will not appear if placed in the wrong folder or with the wrong capitalization.**
+Keep your music in any folders you like — BitPlay scans the entire microSD card automatically and creates **`playlists import/`** and **`playlists export/`** at the root on first launch:
 
 ```text
 <microSD root>/
@@ -35,41 +45,51 @@ Download `BitPlay-v1.0.0.zip` (or the latest release) from [Releases](https://gi
 │       ├── libdisc_hw.so.1
 │       ├── Doto-LICENSE.txt
 │       └── THIRD_PARTY_LICENSES.txt
-└── Music/                       # Capital 'M' required — put .flac, .mp3, .wav here
-    ├── Artist/Album/track.flac  # Subfolders inside Music/ work (up to 12 levels deep)
-    └── Playlists/               # Capital 'P' required — put .csv, .m3u, .m3u8 DIRECTLY here
-        ├── gym_mix.csv          # NO subfolders inside Playlists/
-        └── exported.m3u8        # Exports and <name>-missing.txt reports save here too
+├── playlists import/             # Auto-created on launch — put .csv, .m3u, .m3u8 DIRECTLY here
+│   ├── gym_mix.csv               # NO subfolders inside playlists import/
+│   └── gym_mix-missing.txt       # CSV unmatched-track reports save here too
+├── playlists export/             # Auto-created on launch — exported .m3u8 playlists save here
+│   └── Road Trip.m3u8
+├── Rock/                         # Any music folder anywhere on the SD card!
+│   └── song.flac                 # Becomes playlist "Rock" after Scan
+└── Chill/
+    └── Album/
+        └── track.mp3             # Becomes playlist "Album" after Scan
 ```
 
-Follow these exact three folder rules:
-- **Songs (`.flac`, `.mp3`, `.wav`):** Must be inside **`Music/`** at the root of the microSD card. Subfolders inside `Music/` (like `Music/Artist/Album/`) work fine — BitPlay scans up to **12 levels deep** (max **10,000 tracks**).
-- **Playlist files to import (`.csv`, `.m3u`, `.m3u8`):** Must be placed **directly** inside **`Music/Playlists/`** — **not** inside subfolders of `Playlists/` (`m3u_list_files()` only reads regular files directly inside `Music/Playlists/`). Exported `.m3u8` playlists and CSV `<name>-missing.txt` reports are saved in this same folder.
-- **Exact Capitalization (`Music/Playlists/`):** Use a capital **`M`** and capital **`P`** (`Music/Playlists/`) to match the exact Linux paths in `main.c` (`/tmp/sdcard/Music`) and `m3u.c` (`Music/Playlists`).
+Follow these folder rules:
+- **Songs (`.flac`, `.mp3`, `.wav`):** Place them in **any folder anywhere on the microSD card** (no `Music/` wrapper required). BitPlay scans up to **12 levels deep** (max **500,000 tracks**) and automatically skips dot-folders, `System Volume Information`, and root-level `apps`, `playlists import`, `playlists export`, `$RECYCLE.BIN`, and `LOST.DIR`.
+- **Automatic folder playlists:** Running **Scan** creates one playlist named after each track's immediate parent folder (loose audio files at the SD card root stay in `All songs` only). Existing playlists with a matching folder name (case-insensitive) keep their custom order and only append newly added tracks.
+- **Playlist files to import (`.csv`, `.m3u`, `.m3u8`):** Place them **directly** inside **`playlists import/`** at the microSD root (exact lowercase name, **no subfolders**). CSV `<name>-missing.txt` reports are written to this same folder.
+- **Exported playlists (`.m3u8`):** Created via **Share** and saved to **`playlists export/`** at the microSD root.
+- **Auto-creation on first launch:** Because the FiiO Disc installer only registers `app.json` (no post-install hook), `playlists import/` and `playlists export/` appear automatically the first time you launch BitPlay.
 
 ### 3. Install on the Disc
 1. Insert the microSD card into your FiiO SNOWSKY DISC.
 2. Open **File Browser → `apps` → `BitPlay` → `app.json`** and confirm **Install**.
 3. Launch **BitPlay** from the device app menu.
 
-- **Do not delete `apps/BitPlay/` after installing** — installation only registers the launcher shortcut, and the Disc executes the binary directly from `apps/BitPlay/` while storing your database in `apps/BitPlay/data/`.
+- **Do not delete `apps/BitPlay/` after installing** — installation only registers the launcher shortcut, and the Disc executes the binary directly from `apps/BitPlay/` while storing your database in `apps/BitPlay/data/` (created automatically on first launch).
 - **Safe updates:** Future release ZIPs exclude `apps/BitPlay/data/`. Copying updated app files over `apps/BitPlay/` keeps all playlists, liked songs, custom EQ presets, playback position, and settings intact. (If upgrading from an early pre-rename build, delete any leftover old executable binary inside `apps/BitPlay/` so the launcher runs `BitPlay`.)
 
 ### 4. First Scan & Adding New Songs Later
-On first launch, BitPlay scans `Music/` automatically (when `apps/BitPlay/data/library.idx` is absent). Whenever you add new songs later, either:
+On first launch, BitPlay scans the microSD card automatically (when `apps/BitPlay/data/library.idx` is absent). Whenever you add new songs or folders later, either:
 - Swipe down **twice** from the top edge for **Quick Settings (Page 2) → `Scan`**, or
 - Open **Settings → Library → `Rescan now`** (or enable **`Rescan on launch`**).
+
+Running **Scan** finds new songs, probes tags, bakes missing cover art, and syncs folder playlists without overwriting your existing custom playlist order.
 
 ---
 
 ## Features vs. Stock FiiO Player
 
-| Feature | Stock Firmware Player | BitPlay v1.0.0 |
+| Feature | Stock Firmware Player | BitPlay v1.1.0 |
 | --- | --- | --- |
+| Whole-SD-card scan + auto folder playlists | Folder browsing only | Yes — scans all folders, builds/syncs playlists on Scan (max `500,000` tracks) |
 | Custom playlist track order (drag-to-reorder, never auto-alphabetized) | Not customizable | Yes — saved order is strictly play order |
 | Play Next / Up Next queue | Basic / limited | Yes — swipe-to-queue, tap to play, drag-to-reorder, swipe left to remove |
-| Spotify / Exportify `.csv` import + missing-tracks report | No | Yes — 2-pass matching + `<name>-missing.txt` |
-| `.m3u` / `.m3u8` import & `.m3u8` export | Limited / no export | Yes — atomic import/export in `Music/Playlists/` |
+| Spotify / Exportify `.csv` import + missing-tracks report | No | Yes — 2-pass matching + `<name>-missing.txt` in `playlists import/` |
+| `.m3u` / `.m3u8` import & `.m3u8` export | Limited / no export | Yes — atomic import (`playlists import/`) & export (`playlists export/`) |
 | FLAC / MP3 / WAV playback up to 384 kHz | Yes | Yes — native `libfiio_decoder.so` + dual CS43131 (`hw:0,3`) |
 | Same-rate gapless playback | Not supported | Yes — zero-reopen handoff (default `On`) |
 | Synced `.lrc` lyrics with tap-to-seek | Basic display | Yes — `[offset:]`, multi-timestamp lines, tap any line to seek |
@@ -89,7 +109,7 @@ On first launch, BitPlay scans `Music/` automatically (when `apps/BitPlay/data/l
 | --- | --- | --- |
 | Every screen | Swipe down from top edge (`y < 60 px`) | Opens **Quick Settings Stage 1**; swipe down again for **Stage 2** |
 | Quick Settings | Swipe up | Steps Stage 2 → Stage 1 → closed |
-| List screens (Home, Track List, Browse, Queue, Settings) | Drag along outer perimeter rim (`r >= 136 px`) | **Rim fast-scroll** with floating position indicator |
+| List screens (Home, Track List, Browse, Queue, Settings) | Drag along **right** outer rim (`x > 180`, `y >= 72`, `r >= 136 px`) | **Rim fast-scroll** with floating position indicator |
 | Sub-screens (Track List, Browse, Now Playing, Vinyl, Queue, Lyrics, Settings, EQ) | Swipe right | Go back to previous screen |
 | Home | Tap row | Open `Liked`, `All songs`, playlist, `Artists`, `Albums`, `New playlist`, `Import`, or `Exit BitPlay` |
 | Home | Long-press user playlist | Opens 5-pill sheet: `Open`, `Share` (exports `.m3u8`), `Rename`, `Delete`, `Close` |
@@ -111,13 +131,13 @@ On first launch, BitPlay scans `Music/` automatically (when `apps/BitPlay/data/l
 
 ### Hardware Buttons
 
-> **Known Issue (v1.0.0):** On the real device, all physical buttons (`Play`, `Vol+`, `Vol−`) currently work for **single press only**. Multi-press actions (`2×` / `3×` click) are not working yet and are **actively being worked on** for a future update. On-screen controls work normally.
+> **Known Issue (v1.1.0):** On the real device, all physical buttons (`Play`, `Vol+`, `Vol−`) currently work for **single press only**. Multi-press actions (`2×` / `3×` click) are not working yet and are **actively being worked on** for a future update. On-screen controls work normally.
 
 | Button | Default Action | Remappable? | Notes |
 | --- | --- | --- | --- |
 | **Play** (1×) | `Play/Pause` | Yes | Works with screen off |
-| **Play** (2×) | `Next track` | Yes | **Not working yet** (single press only in v1.0.0; being worked on) |
-| **Play** (3×) | `Prev track` | Yes | **Not working yet** (single press only in v1.0.0; being worked on) |
+| **Play** (2×) | `Next track` | Yes | **Not working yet** (single press only in v1.1.0; being worked on) |
+| **Play** (3×) | `Prev track` | Yes | **Not working yet** (single press only in v1.1.0; being worked on) |
 | **Vol+** (1×) | `Vol +1` | Yes | Smooth attenuation curve (`1.0 dB/step` for 1–28, `0.5 dB/step` for 29–100) |
 | **Vol+** (2×) | `None` | Yes | Unassigned by default; multi-press currently being worked on |
 | **Vol−** (1×) | `Vol -1` | Yes | `0` mutes (`att = 255`); `20%` default (`att = 88`) |
@@ -141,7 +161,7 @@ Swipe down from the top edge (`y < 60 px`) on **any screen** (right-side 2-dot i
 
 - **Stage 1 (Page 1):** Battery percentage/charging indicator, **`Home`** button, **`Settings`** button, **Brightness** slider (`10–100%`), **Volume** slider (`0–100%`, capped by Volume limit), and embedded **Now Playing bar** with Play/Pause button.
 - **Stage 2 (Page 2 — 2×4 Tile Grid):**
-  - **Working tiles:** **`EQ`** (cycles/opens EQ), **`Filter`** (switches DAC filter), **`Sleep`** (sleep timer), **`DRE`** (Dynamic Range Enhancement on/off), **`Scan`** (rescans `Music/` and bakes missing cover art on-device).
+  - **Working tiles:** **`EQ`** (cycles/opens EQ), **`Filter`** (switches DAC filter), **`Sleep`** (sleep timer), **`DRE`** (Dynamic Range Enhancement on/off), **`Scan`** (rescans all SD card folders, bakes missing cover art, and syncs folder playlists).
   - **Placeholder tiles (not implemented yet, dimmed, show `"coming soon"` toasts):** **`WiFi`**, **`BT`** (`Bluetooth`), **`XFR`** (`Transfer`).
 
 ### Settings Menu (`apps/BitPlay/data/settings.dat`)
@@ -164,18 +184,20 @@ Swipe down from the top edge (`y < 60 px`) on **any screen** (right-side 2-dot i
 | **Audio** | Edit EQ | Opens 2-page EQ Editor | Low (`31–500 Hz`) / High (`1k–16k Hz`), live curve, create/rename/delete custom presets (`data/eq.dat`) |
 | **Audio** | DAC filter | `LL Fast`, `LL Slow`, `Slow`, `Fast`, `S-Slow`, `S-Fast` | Default **`LL Fast`**; switched only while PCM is closed (`disc_hw_dac_filter` 0–5) |
 | **Audio** | DRE | `Off`, `On` | Default **`Off`** (`disc_hw_audio_set_dre`) |
-| **Buttons** | Play `1×`/`2×`/`3×`, Vol+ `1×`/`2×`, Vol− `1×`/`2×` | 12 actions (see list above) | Defaults: Play `Play/Pause`/`Next`/`Prev`; Vol+ `Vol +1`/`None`; Vol− `Vol -1`/`None`. **Note:** Only `1×` single press works on-device in v1.0.0; `2×`/`3×` multi-press is being worked on |
-| **Library** | Rescan now | Action | Merges new songs, probes metadata, bakes missing covers; keeps playlists/likes/settings |
+| **Buttons** | Play `1×`/`2×`/`3×`, Vol+ `1×`/`2×`, Vol− `1×`/`2×` | 12 actions (see list above) | Defaults: Play `Play/Pause`/`Next`/`Prev`; Vol+ `Vol +1`/`None`; Vol− `Vol -1`/`None`. **Note:** Only `1×` single press works on-device in v1.1.0; `2×`/`3×` multi-press is being worked on |
+| **Library** | Rescan now | Action | Merges new songs, probes metadata, bakes missing covers, syncs folder playlists; keeps playlists/likes/settings |
 | **Library** | Rescan on launch | `Off`, `On` | Default **`Off`** |
-| **About** | Info rows | Read-only | App version (`1.0.0`), firmware version (`MAIN_OS_VER`), track count, SD free space, battery |
+| **About** | Info rows | Read-only | App version (`1.1.0`), firmware version (`MAIN_OS_VER`), track count, SD free space, battery |
 | **About** | Reset settings | Action | Restores `settings.dat` defaults while **preserving volume limit, playlists, likes, and custom EQ presets** |
 
 ---
 
 ## Playlists, Spotify/Exportify CSV Import & M3U8 Export
 
-- **Exact folder rule:** Place `.csv`, `.m3u`, and `.m3u8` files **directly inside `Music/Playlists/`** (capital **`M`**, capital **`P`**, **no subfolders**). Open **Home → Import** to select a file.
-- **Audio files required locally:** CSV import only recreates track order using audio files **already stored in `Music/` on your microSD card**. It does not download or transfer audio files.
+- **Exact folder rules (auto-created on launch):**
+  - Place `.csv`, `.m3u`, and `.m3u8` files to import **directly inside `playlists import/`** at the microSD root (exact lowercase name, **no subfolders**). Open **Home → Import** to select a file.
+  - Exported `.m3u8` playlists are written to **`playlists export/`** at the microSD root.
+- **Audio files required locally:** CSV import only recreates track order using audio files **already stored on your microSD card**. It does not download or transfer audio files.
 
 ### Accepted CSV Headers & Format
 Columns are matched **by header name** (trimmed, case-insensitive, in any column order):
@@ -191,7 +213,7 @@ Columns are matched **by header name** (trimmed, case-insensitive, in any column
    - Requires **both** CSV and local durations to be **known (`> 0`) and within `±3 s`**.
    - Enforces a **whole-word variant keyword guard** (`remix`, `remixed`, `rmx`, `live`, `acoustic`, `demo`, `instrumental`, `karaoke`, `unplugged`, `dub`, `bootleg`, `rework`, `mashup`, `edit`, `extended`, `mix`, `slowed`, `sped up`, `reverb`, `a cappella`, `acapella`, `cover`). Both titles must share the exact same variant set — `"Alive"` is never mistaken for `"live"`, `"Roses - Imanbek Remix"` never matches `"Roses"`, and `"Live at Wembley - Remastered 2011"` still matches `"Live at Wembley"`.
 3. **Deduplication, ambiguity & naming:** Ambiguous hits pick the closest duration, then the lexicographically first relative path. Duplicates count under `skipped` (not `-missing.txt`). Duplicate playlist names append ` (2)`, ` (3)`, etc. If `0` songs match, no playlist is created.
-4. **Missing-tracks report:** Unmatched CSV rows are written atomically to **`Music/Playlists/<csv_stem>-missing.txt`** (overwritten on re-import; **automatically deleted** if a re-import has `0` unmatched songs).
+4. **Missing-tracks report:** Unmatched CSV rows are written atomically to **`playlists import/<csv_stem>-missing.txt`** (overwritten on re-import; **automatically deleted** if a re-import has `0` unmatched songs).
 
 ### Example Valid `.csv` (Also in [`examples/sample_playlist.csv`](examples/sample_playlist.csv))
 ```csv
@@ -201,8 +223,8 @@ Track Name,Artist Name(s),Duration (ms)
 ```
 
 ### M3U / M3U8 Import & Export
-- **Import:** Reads `.m3u` and `.m3u8` (BOM, CRLF, backslashes, `../`, with or without `#EXTINF`). Matches in order: normalized relative path (±3 s) → title + artist (±3 s, handles empty artist and `" - "` in titles) → filename/stem (±3 s).
-- **Export:** Long-press any user playlist on **Home** and tap **`Share`** to write **`Music/Playlists/<sanitized_name>.m3u8`** atomically (`#EXTM3U` + `#EXTINF` + paths relative to `Music`). Never overwrites existing files (collisions become `My Mix (2).m3u8`).
+- **Import:** Reads `.m3u` and `.m3u8` from `playlists import/` (BOM, CRLF, backslashes, `../`, with or without `#EXTINF`). Matches in order: normalized relative path (±3 s) → title + artist (±3 s, handles empty artist and `" - "` in titles) → filename/stem (±3 s).
+- **Export:** Long-press any user playlist on **Home** and tap **`Share`** to write **`playlists export/<sanitized_name>.m3u8`** atomically (`#EXTM3U` + `#EXTINF` + paths relative to the microSD root). Never overwrites existing files (collisions become `My Mix (2).m3u8`).
 
 ---
 
@@ -223,28 +245,30 @@ Track Name,Artist Name(s),Duration (ms)
 - Place a `.lrc` file with the matching track filename stem alongside the audio file (max `512 KB`, up to `4,000` parsed lines / `400` shown in UI). Supports `[offset:+/-N]` and multi-timestamp lines (up to 16 stamps per line). Tap any lyric line to seek.
 
 ### Optional PC Library Prep (`tools/prepare.py`)
-On-device **Scan** extracts tags and bakes covers automatically without a PC. For large libraries, pre-generate `library.idx` and cover art faster on a computer (never modifies music files):
+On-device **Scan** extracts tags, bakes covers, and creates folder playlists automatically without a PC. For huge libraries, pre-generate `library.idx` and cover art faster on a computer (never modifies music files):
 
 ```bash
 pip install mutagen pillow
-python3 tools/prepare.py --music /path/to/Music --out /path/to/apps/BitPlay/data
+python3 tools/prepare.py --music /path/to/sdcard --out /path/to/sdcard/apps/BitPlay/data
 ```
+
+*(You can also point `--music` at a single subfolder if you prefer.)*
 
 ---
 
 ## Troubleshooting & FAQ
 
 ### Why aren't my songs showing up in BitPlay?
-Check that your audio files are inside **`Music/`** at the root of the microSD card (capital **`M`**) and use supported formats (`.flac`, `.mp3`, or `.wav`). Subfolders inside `Music/` work up to **12 levels deep** (max **10,000 tracks**). After copying new music, trigger **Quick Settings (swipe down twice) → `Scan`** or **Settings → Library → `Rescan now`**.
+BitPlay scans the entire microSD card for `.flac`, `.mp3`, and `.wav` files (up to **12 levels deep**, max **500,000 tracks**), skipping dot-folders, `System Volume Information`, `$RECYCLE.BIN`, `LOST.DIR`, `apps`, `playlists import`, and `playlists export`. After copying new music, trigger **Quick Settings (swipe down twice) → `Scan`** or **Settings → Library → `Rescan now`**.
 
 ### Why isn't my `.csv`, `.m3u`, or `.m3u8` playlist showing up under Import?
-Place playlist files **directly inside `Music/Playlists/`** (capital **`M`** and capital **`P`**) with **no subfolders inside `Playlists/`**. If a `.csv` file appears but fails with `"Missing CSV columns"`, confirm the header row includes track name (`Track Name` / `Title`), artist (`Artist Name(s)` / `Artist Name` / `Artists` / `Artist`), and duration (`Duration (ms)` / `Duration (s)` / `Duration`).
+Place playlist files **directly inside `playlists import/`** at the root of the microSD card (exact lowercase name, **no subfolders**). Note that `playlists import/` and `playlists export/` are auto-created on first launch. If a `.csv` file appears but fails with `"Missing CSV columns"`, confirm the header row includes track name (`Track Name` / `Title`), artist (`Artist Name(s)` / `Artist Name` / `Artists` / `Artist`), and duration (`Duration (ms)` / `Duration (s)` / `Duration`).
 
 ### Why did some songs not match when importing a Spotify/Exportify CSV?
-Open **`Music/Playlists/<name>-missing.txt`** to see every unmatched song and its expected duration. Common causes: the audio file is not in `Music/`, its duration differs by more than **`±3 s`**, its artist tag does not match any artist token (remember `/` and `&` are never split), or the **variant guard** intentionally blocked a mismatch (for example, preventing a `Remix`, `Live`, `Acoustic`, `Instrumental`, or `Sped Up` version from matching a studio original). Note that CSV import cannot transfer audio files.
+Open **`playlists import/<name>-missing.txt`** to see every unmatched song and its expected duration. Common causes: the audio file is not on the microSD card, its duration differs by more than **`±3 s`**, its artist tag does not match any artist token (remember `/` and `&` are never split), or the **variant guard** intentionally blocked a mismatch (for example, preventing a `Remix`, `Live`, `Acoustic`, `Instrumental`, or `Sped Up` version from matching a studio original). Note that CSV import cannot transfer audio files.
 
 ### Will updating BitPlay wipe my playlists, likes, or settings?
-No. Release ZIPs intentionally exclude `apps/BitPlay/data/`. Your `playlists.dat`, `liked.dat`, `eq.dat`, `settings.dat`, `state.dat`, `library.idx`, and `art/` cache stay untouched. If upgrading from an early pre-rename build, delete any leftover `apps/BitPlay/` binary so the Disc launcher runs `BitPlay`.
+No. Release ZIPs intentionally exclude `apps/BitPlay/data/`. Your `playlists.dat`, `liked.dat`, `eq.dat`, `settings.dat`, `state.dat`, `library.idx`, and `art/` cache stay untouched. After updating from `v1.0.0`, tap **Quick Settings (swipe down twice) → `Scan`** once to populate folder playlists for any folders outside `Music/`. (If upgrading from an early pre-rename build, delete any leftover `apps/BitPlay/` binary so the Disc launcher runs `BitPlay`.)
 
 ### How do I lock the screen in my pocket without pausing music?
 **Short-press the Power button.** BitPlay disables touch first and then turns off the LCD while playback keeps running. Pocket touches cannot wake it — only pressing **Power** wakes it again. Single-pressing the **Play** button continues working while the screen is off (multi-press `2×`/`3×` is a known issue currently being worked on).
@@ -256,11 +280,11 @@ BitPlay benchmarks its double-precision 10-band EQ for each sample rate and auto
 Scroll to the bottom of **Home** and tap **`Exit BitPlay`**, or **hold the Power button for ~3 seconds**. BitPlay restores the system's original screen brightness and closes PCM before releasing the DAC.
 
 ### Does BitPlay support Bluetooth, Wi-Fi, or headphone-unplug auto-pause?
-Not in v1.0.0. BitPlay supports **wired analog output only** (`hw:0,3`). The `WiFi`, `BT`, and `XFR` tiles on Quick Settings page 2 are dimmed placeholders that show `"coming soon"` toasts, and unplugging IEMs does not automatically pause playback.
+Not in v1.1.0. BitPlay supports **wired analog output only** (`hw:0,3`). The `WiFi`, `BT`, and `XFR` tiles on Quick Settings page 2 are dimmed placeholders that show `"coming soon"` toasts, and unplugging IEMs does not automatically pause playback.
 
 ---
 
-## Known Limitations (v1.0.0), Building from Source & License
+## Known Limitations (v1.1.0), Building from Source & License
 
 ### Known Limitations
 - **Physical button multi-press (`2×`/`3×`) not working yet:** On-device, all physical buttons (`Play`, `Vol+`, `Vol−`) currently respond to **single press only**; multi-press detection is actively being worked on for an upcoming update.
@@ -269,15 +293,15 @@ Not in v1.0.0. BitPlay supports **wired analog output only** (`hw:0,3`). The `Wi
 - Gapless playback applies only between consecutive tracks sharing the **same sample rate**; rate switches close and reopen PCM/DAC.
 - Cover art displays on Track lists, Artists/Albums, Now Playing, Lyrics, and Vinyl. The Home screen shows monochrome geometric markers for playlists rather than playlist cover cards.
 - **Cache hash difference:** `tools/prepare.py` hashes art with **SHA-1** (16 hex), while on-device **Scan** uses **FNV-1a** (16 hex). Already-indexed tracks keep their existing `library.idx` hash; newly scanned tracks write under FNV-1a (re-running `prepare.py` later can leave duplicate cached folders).
-- Hardcoded limits: `10,000` tracks (depth `12`), `16` custom EQ presets, `4,000` parsed `.lrc` lines (`400` shown), `48` Settings rows, `512 KB` `.lrc` / `2 MiB` M3U / `4 MiB` CSV / `16 MiB` index / `4 MiB` cover image (`2048 px` max decoded).
-- Rim fast-scroll covers the full outer ring (`r >= 136 px`). Top toast pills briefly overlap floating header buttons while visible. `Power off` requires running as `root` with `/sbin/poweroff`.
+- Hardcoded limits: `500,000` tracks (depth `12`), `16` custom EQ presets, `4,000` parsed `.lrc` lines (`400` shown), `48` Settings rows, `512 KB` `.lrc` / `2 MiB` M3U / `4 MiB` CSV / `4 MiB` cover image (`2048 px` max decoded).
+- Top toast pills briefly overlap floating header buttons while visible. `Power off` requires running as `root` with `/sbin/poweroff`.
 
 ### Building from Source
 Requires the **FiiO SNOWSKY DISC Third-Party Application SDK** (not redistributed in this repository) on Linux x86_64 or WSL2. Place this repo at `<sdk>/examples/BitPlay/`:
 
 ```bash
 cd examples/BitPlay
-make test                  # Host unit tests (core logic, EQ, M3U, CSV, settings, playlists, queue, lyrics)
+make test                  # Host unit tests (core logic, 60k scale test, EQ, M3U, CSV, settings, playlists, queue, lyrics)
 make -f sim.mk -j4         # Desktop SDL2 simulator (./build/sim/BitPlay_sim)
 make -j4                   # Cross-compile MIPS binary (build/BitPlay)
 make package               # Stage TF-card release folder (build/tfcard/apps/BitPlay/, excludes data/)

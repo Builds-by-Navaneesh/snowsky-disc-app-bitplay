@@ -8,6 +8,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 
 #define PL_HEADER    "SPOTIPLAY_PL 1"
 #define PL_MAX_BYTES (4U * 1024U * 1024U)
@@ -523,8 +524,286 @@ const sp_track *playlists_lead_track_with_cover(const sp_playlist_store *store,
     size_t n = playlists_track_count(store, id, lib);
     for (size_t i = 0; i < n; ++i) {
         const sp_track *t = playlists_resolve_track(store, id, i, lib);
-        if (t && t->cover_hash[0])
+        if (t && t->cover_hash && t->cover_hash[0])
             return t;
     }
     return n > 0 ? playlists_resolve_track(store, id, 0, lib) : NULL;
+}
+
+static bool track_parent_folder(const char *rel_path, char *out, size_t out_size)
+{
+    if (!rel_path || !out || out_size == 0)
+        return false;
+    out[0] = '\0';
+    const char *slash = strrchr(rel_path, '/');
+    if (!slash || slash == rel_path)
+        return false;
+    const char *prev = slash;
+    while (prev > rel_path && prev[-1] != '/')
+        --prev;
+    size_t len = (size_t)(slash - prev);
+    if (len == 0)
+        return false;
+    if (len >= out_size)
+        len = out_size - 1;
+    memcpy(out, prev, len);
+    out[len] = '\0';
+    return true;
+}
+
+static sp_playlist *find_playlist_by_name_ci(sp_playlist_store *store, const char *name)
+{
+    if (!store || !name)
+        return NULL;
+    for (size_t i = 0; i < store->count; ++i) {
+        if (strcasecmp(store->items[i].name, name) == 0)
+            return &store->items[i];
+    }
+    return NULL;
+}
+
+typedef struct {
+    uint64_t *keys;
+    uint8_t *used;
+    size_t cap;
+} id_hash_set;
+
+static uint64_t pl_mix_u64(uint64_t h)
+{
+    h ^= h >> 33;
+    h *= 0xff51afd7ed558ccdULL;
+    h ^= h >> 33;
+    h *= 0xc4ceb9fe1a85ec53ULL;
+    h ^= h >> 33;
+    return h;
+}
+
+static size_t pl_pow2(size_t n)
+{
+    size_t p = 64U;
+    while (p < n) p *= 2U;
+    return p;
+}
+
+static uint64_t hash_str_ci(const char *s)
+{
+    uint64_t h = 0xCBF29CE484222325ULL;
+    for (const unsigned char *p = (const unsigned char *)(s ? s : ""); *p; ++p) {
+        h ^= (uint64_t)tolower(*p);
+        h *= 0x100000001B3ULL;
+    }
+    return h;
+}
+
+static int idset_init(id_hash_set *s, size_t expected)
+{
+    size_t cap = pl_pow2(expected < 32U ? 64U : expected * 2U);
+    s->keys = calloc(cap, sizeof(*s->keys));
+    s->used = calloc(cap, sizeof(*s->used));
+    if (!s->keys || !s->used) {
+        free(s->keys);
+        free(s->used);
+        s->keys = NULL;
+        s->used = NULL;
+        s->cap = 0;
+        return -ENOMEM;
+    }
+    s->cap = cap;
+    return 0;
+}
+
+static void idset_free(id_hash_set *s)
+{
+    free(s->keys);
+    free(s->used);
+    s->keys = NULL;
+    s->used = NULL;
+    s->cap = 0;
+}
+
+static bool idset_contains(const id_hash_set *s, uint64_t k)
+{
+    if (!s->cap) return false;
+    size_t mask = s->cap - 1U;
+    size_t pos = (size_t)(pl_mix_u64(k) & mask);
+    while (s->used[pos]) {
+        if (s->keys[pos] == k) return true;
+        pos = (pos + 1U) & mask;
+    }
+    return false;
+}
+
+static void idset_insert(id_hash_set *s, uint64_t k)
+{
+    if (!s->cap) return;
+    size_t mask = s->cap - 1U;
+    size_t pos = (size_t)(pl_mix_u64(k) & mask);
+    while (s->used[pos]) {
+        if (s->keys[pos] == k) return;
+        pos = (pos + 1U) & mask;
+    }
+    s->used[pos] = 1;
+    s->keys[pos] = k;
+}
+
+typedef struct {
+    char name[SPOTIPLAY_MAX_TEXT];
+    size_t *track_idxs;
+    size_t count;
+    size_t cap;
+} folder_bucket;
+
+static int bucket_push(folder_bucket *b, size_t ti)
+{
+    if (b->count >= b->cap) {
+        size_t next = b->cap == 0 ? 16U : b->cap * 2U;
+        size_t *grown = realloc(b->track_idxs, next * sizeof(*grown));
+        if (!grown) return -ENOMEM;
+        b->track_idxs = grown;
+        b->cap = next;
+    }
+    b->track_idxs[b->count++] = ti;
+    return 0;
+}
+
+static int cmp_bucket_ci(const void *a, const void *b)
+{
+    const folder_bucket *ba = a;
+    const folder_bucket *bb = b;
+    int c = strcasecmp(ba->name, bb->name);
+    return c != 0 ? c : strcmp(ba->name, bb->name);
+}
+
+/* O(N) folder bucketing + O(1) duplicate checks so syncing 100k+ tracks stays instant. */
+int playlists_sync_folders(sp_playlist_store *store, const sp_library *lib,
+                           size_t *out_created, size_t *out_added)
+{
+    if (out_created)
+        *out_created = 0;
+    if (out_added)
+        *out_added = 0;
+    if (!store || !lib)
+        return -EINVAL;
+    if (lib->count == 0)
+        return 0;
+
+    folder_bucket *buckets = NULL;
+    size_t bcount = 0;
+    size_t bcap = 0;
+
+    /* Open-addressing map: folder_name_lower -> (bucket_index + 1). */
+    size_t map_cap = 256U;
+    uint32_t *map_slots = calloc(map_cap, sizeof(*map_slots));
+    if (!map_slots)
+        return -ENOMEM;
+
+    int rc = 0;
+    for (size_t i = 0; i < lib->count; ++i) {
+        char fname[SPOTIPLAY_MAX_TEXT];
+        if (!track_parent_folder(lib->items[i].rel_path, fname, sizeof(fname)))
+            continue;
+
+        if ((bcount + 1U) * 10U >= map_cap * 6U) {
+            size_t new_cap = map_cap * 2U;
+            uint32_t *new_slots = calloc(new_cap, sizeof(*new_slots));
+            if (!new_slots) { rc = -ENOMEM; break; }
+            size_t nmask = new_cap - 1U;
+            for (size_t bi = 0; bi < bcount; ++bi) {
+                uint64_t h = hash_str_ci(buckets[bi].name);
+                size_t p = (size_t)(pl_mix_u64(h) & nmask);
+                while (new_slots[p] != 0) p = (p + 1U) & nmask;
+                new_slots[p] = (uint32_t)(bi + 1U);
+            }
+            free(map_slots);
+            map_slots = new_slots;
+            map_cap = new_cap;
+        }
+
+        size_t mask = map_cap - 1U;
+        uint64_t h = hash_str_ci(fname);
+        size_t pos = (size_t)(pl_mix_u64(h) & mask);
+        size_t found = (size_t)-1;
+        while (map_slots[pos] != 0) {
+            size_t bi = (size_t)(map_slots[pos] - 1U);
+            if (strcasecmp(buckets[bi].name, fname) == 0) {
+                found = bi;
+                break;
+            }
+            pos = (pos + 1U) & mask;
+        }
+        if (found == (size_t)-1) {
+            if (bcount >= bcap) {
+                size_t next = bcap == 0 ? 32U : bcap * 2U;
+                folder_bucket *grown = realloc(buckets, next * sizeof(*grown));
+                if (!grown) { rc = -ENOMEM; break; }
+                buckets = grown;
+                bcap = next;
+            }
+            found = bcount++;
+            memset(&buckets[found], 0, sizeof(buckets[found]));
+            copy_raw(buckets[found].name, sizeof(buckets[found].name), fname);
+            map_slots[pos] = (uint32_t)(found + 1U);
+        }
+        rc = bucket_push(&buckets[found], i);
+        if (rc != 0)
+            break;
+    }
+    free(map_slots);
+
+    if (rc == 0 && bcount > 1)
+        qsort(buckets, bcount, sizeof(*buckets), cmp_bucket_ci);
+
+    size_t created = 0;
+    size_t added = 0;
+
+    for (size_t bi = 0; bi < bcount && rc == 0; ++bi) {
+        folder_bucket *b = &buckets[bi];
+        sp_playlist *pl = find_playlist_by_name_ci(store, b->name);
+        uint32_t pid = 0;
+        if (!pl) {
+            rc = playlists_create(store, b->name, &pid);
+            if (rc != 0) break;
+            ++created;
+            pl = playlists_find(store, pid);
+        } else {
+            pid = pl->id;
+        }
+        if (!pl)
+            continue;
+
+        id_hash_set seen = { 0 };
+        rc = idset_init(&seen, pl->count + b->count);
+        if (rc != 0) break;
+        for (size_t k = 0; k < pl->count; ++k)
+            idset_insert(&seen, pl->items[k].track_id);
+
+        for (size_t ti = 0; ti < b->count; ++ti) {
+            const sp_track *t = &lib->items[b->track_idxs[ti]];
+            if (idset_contains(&seen, t->id))
+                continue;
+            if (pl->count >= pl->capacity) {
+                size_t next = pl->capacity == 0 ? 16U : pl->capacity * 2U;
+                sp_playlist_item *grown = realloc(pl->items, next * sizeof(*grown));
+                if (!grown) { rc = -ENOMEM; break; }
+                pl->items = grown;
+                pl->capacity = next;
+            }
+            sp_playlist_item *it = &pl->items[pl->count++];
+            it->track_id = t->id;
+            copy_raw(it->rel_path, sizeof(it->rel_path), t->rel_path);
+            idset_insert(&seen, t->id);
+            ++added;
+        }
+        idset_free(&seen);
+    }
+
+    for (size_t bi = 0; bi < bcount; ++bi)
+        free(buckets[bi].track_idxs);
+    free(buckets);
+
+    if (out_created)
+        *out_created = created;
+    if (out_added)
+        *out_added = added;
+    return rc;
 }

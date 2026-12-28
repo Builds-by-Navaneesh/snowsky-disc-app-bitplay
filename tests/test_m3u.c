@@ -22,16 +22,8 @@ static void check(int cond, const char *msg)
 static void add_mock_track(sp_library *lib, const char *rel, const char *title,
                            const char *artist, uint32_t dur_ms)
 {
-    sp_track *grown = realloc(lib->items, (lib->count + 1) * sizeof(*grown));
-    if (!grown) return;
-    lib->items = grown;
-    sp_track *t = &lib->items[lib->count++];
-    memset(t, 0, sizeof(*t));
-    snprintf(t->rel_path, sizeof(t->rel_path), "%s", rel);
-    snprintf(t->title, sizeof(t->title), "%s", title ? title : "");
-    snprintf(t->artist, sizeof(t->artist), "%s", artist ? artist : "");
-    t->id = library_hash_path(t->rel_path);
-    t->duration_ms = dur_ms;
+    library_add_track(lib, library_hash_path(rel), rel, title, artist, "",
+                      dur_ms, 0, "", SPOTIPLAY_DEFAULT_ACCENT, "", NULL);
 }
 
 static void test_sanitize(void)
@@ -94,13 +86,31 @@ static void test_export_collision_and_empty_artist(const char *root)
         free(txt);
     }
 
+    /* Export must land inside "playlists export/". */
+    char exp_dir[512];
+    m3u_export_dir(root, exp_dir, sizeof(exp_dir));
+    check(strstr(r1.out_path, "/playlists export/My Mix.m3u8") != NULL,
+          "export writes to playlists export/");
+
     /* Second export MUST NOT overwrite My Mix.m3u8; uses "My Mix (2).m3u8". */
     check(m3u_export_playlist(&pls, pid, &lib, &r2) == 0, "export #2 ok");
     check(strcmp(r2.out_name, "My Mix (2).m3u8") == 0, "export collision uses (2)");
 
-    /* Listing finds both sorted case-insensitively. */
+    /* Listing reads "playlists import/", NOT "playlists export/". */
     sp_m3u_file_list list;
-    check(m3u_list_files(root, &list) == 0 && list.count == 2, "list finds 2 exported files");
+    check(m3u_list_files(root, &list) == 0 && list.count == 0,
+          "import listing ignores playlists export/");
+    m3u_file_list_free(&list);
+
+    char imp_dir[512];
+    m3u_import_dir(root, imp_dir, sizeof(imp_dir));
+    mkdir(imp_dir, 0755);
+    char imp_file[600];
+    snprintf(imp_file, sizeof(imp_file), "%s/FromPC.csv", imp_dir);
+    atomic_write_file(imp_file, "Track Name,Artist Name(s),Duration (ms)\n", 40);
+    check(m3u_list_files(root, &list) == 0 && list.count == 1 &&
+              strcmp(list.names[0], "FromPC.csv") == 0,
+          "import listing reads playlists import/");
     m3u_file_list_free(&list);
 
     playlists_free(&pls);
@@ -110,7 +120,7 @@ static void test_export_collision_and_empty_artist(const char *root)
 static void test_import_matching_changes(const char *root)
 {
     char pdir[512];
-    m3u_playlists_dir(root, pdir, sizeof(pdir));
+    m3u_import_dir(root, pdir, sizeof(pdir));
     mkdir(pdir, 0755);
 
     sp_library lib;
@@ -208,7 +218,7 @@ static void test_import_matching_changes(const char *root)
 static void test_import_unknown_durations(const char *root)
 {
     char pdir[512];
-    m3u_playlists_dir(root, pdir, sizeof(pdir));
+    m3u_import_dir(root, pdir, sizeof(pdir));
     mkdir(pdir, 0755);
 
     /* Simulate tracks scanned on-device without prepare.py (duration_ms == 0, empty artist). */

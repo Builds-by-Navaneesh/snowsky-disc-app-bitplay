@@ -668,6 +668,7 @@ bool art_baker_ensure_for_track(const char *abs_audio_path, const char *data_dir
     char cov_dir[SPOTIPLAY_MAX_PATH + 64];
     snprintf(art_dir, sizeof(art_dir), "%s/art", data_dir);
     snprintf(cov_dir, sizeof(cov_dir), "%s/%s", art_dir, hash);
+    mkdir_p_one(data_dir);
     mkdir_p_one(art_dir);
     mkdir_p_one(cov_dir);
 

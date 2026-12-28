@@ -103,7 +103,7 @@ static void test_empty_and_sibling_fallback(void)
 
     sp_track t;
     memset(&t, 0, sizeof(t));
-    strncpy(t.rel_path, "MySong.flac", sizeof(t.rel_path) - 1);
+    t.rel_path = "MySong.flac";
     /* lrc_rel_path intentionally empty to test sibling case-insensitive fallback. */
 
     lyrics_init(&lrc);
@@ -113,7 +113,7 @@ static void test_empty_and_sibling_fallback(void)
     lyrics_free(&lrc);
 
     /* Missing .lrc returns -ENOENT cleanly. */
-    strncpy(t.rel_path, "NoLyrics.flac", sizeof(t.rel_path) - 1);
+    t.rel_path = "NoLyrics.flac";
     CHECK(lyrics_load_for_track(&lrc, &lib, &t) == -ENOENT);
     lyrics_free(&lrc);
 

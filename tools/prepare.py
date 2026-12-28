@@ -40,7 +40,14 @@ except ImportError:
 
 AUDIO_EXTS = {".flac", ".mp3", ".wav"}
 COVER_CANDIDATES = ("cover.jpg", "cover.jpeg", "cover.png", "folder.jpg", "folder.png")
-SKIP_DIRS = {"system volume information"}
+SKIP_DIRS = {
+    "system volume information",
+    "apps",
+    "playlists import",
+    "playlists export",
+    "$recycle.bin",
+    "lost.dir",
+}
 
 SPIM_MAGIC = b"SPIM"
 SPIM_BG_STYLE_VER = 2           # Crisp dimmed full-round bg (v2 replaces heavy blur v1)

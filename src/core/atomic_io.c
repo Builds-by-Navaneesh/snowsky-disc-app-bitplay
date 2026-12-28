@@ -5,7 +5,30 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <unistd.h>
+
+static void ensure_parent_dirs(const char *path)
+{
+    const char *slash = strrchr(path, '/');
+    if (!slash || slash == path)
+        return;
+    char buf[1024];
+    size_t len = (size_t)(slash - path);
+    if (len >= sizeof(buf))
+        return;
+    memcpy(buf, path, len);
+    buf[len] = '\0';
+
+    for (char *p = buf + 1; *p; ++p) {
+        if (*p == '/') {
+            *p = '\0';
+            (void)mkdir(buf, 0755);
+            *p = '/';
+        }
+    }
+    (void)mkdir(buf, 0755);
+}
 
 static void fsync_parent_dir(const char *path)
 {
@@ -46,6 +69,10 @@ int atomic_write_file(const char *path, const void *data, size_t len)
     memcpy(tmp_path + path_len, ".tmp", 5);
 
     FILE *fp = fopen(tmp_path, "wb");
+    if (!fp && errno == ENOENT) {
+        ensure_parent_dirs(tmp_path);
+        fp = fopen(tmp_path, "wb");
+    }
     if (!fp) {
         int err = errno ? -errno : -EIO;
         free(tmp_path);

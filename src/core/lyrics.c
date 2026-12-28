@@ -307,7 +307,7 @@ int lyrics_load_for_track(sp_lyrics *lrc, const sp_library *lib, const sp_track 
     lyrics_free(lrc);
 
     char path[SPOTIPLAY_MAX_PATH * 2];
-    if (track->lrc_rel_path[0]) {
+    if (track->lrc_rel_path && track->lrc_rel_path[0]) {
         int n = snprintf(path, sizeof(path), "%s/%s", lib->music_root, track->lrc_rel_path);
         if (n > 0 && n < (int)sizeof(path) && lyrics_load_file(lrc, path) == 0)
             return 0;

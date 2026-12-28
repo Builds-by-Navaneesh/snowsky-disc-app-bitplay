@@ -17,14 +17,12 @@ static int check(int cond, const char *msg)
     return 0;
 }
 
-static void fake_meta(const char *abs_path, sp_track *t, void *ud)
+static void fake_meta(sp_library *lib, const char *abs_path, sp_track *t, void *ud)
 {
     (void)abs_path;
     (void)ud;
     if (strstr(t->rel_path, "new_song.wav")) {
-        strcpy(t->title, "New Title");
-        strcpy(t->artist, "New Artist");
-        strcpy(t->album, "New Album");
+        library_track_set_meta(lib, t, "New Title", "New Artist", "New Album");
         t->duration_ms = 12345;
         t->sample_rate = 44100;
     }
@@ -38,28 +36,16 @@ int run_batch2_tests(void)
     sp_library lib;
     memset(&lib, 0, sizeof(lib));
     strcpy(lib.music_root, "/tmp/sp_b2_music");
-    lib.items = calloc(4, sizeof(*lib.items));
-    lib.capacity = 4;
-    lib.count = 3;
 
-    lib.items[0].id = library_hash_path("a/01.flac");
-    strcpy(lib.items[0].rel_path, "a/01.flac");
-    strcpy(lib.items[0].title, "Midnight Drift");
-    strcpy(lib.items[0].artist, "Aurora");
-    strcpy(lib.items[0].album, "Night Tales");
-    strcpy(lib.items[0].cover_hash, "1111111111111111");
-
-    lib.items[1].id = library_hash_path("a/02.flac");
-    strcpy(lib.items[1].rel_path, "a/02.flac");
-    strcpy(lib.items[1].title, "Quiet Harbor");
-    strcpy(lib.items[1].artist, "Aurora");
-    strcpy(lib.items[1].album, "Night Tales");
-
-    lib.items[2].id = library_hash_path("b/01.mp3");
-    strcpy(lib.items[2].rel_path, "b/01.mp3");
-    strcpy(lib.items[2].title, "Solar Flare");
-    strcpy(lib.items[2].artist, "Beacon");
-    strcpy(lib.items[2].album, "Daybreak");
+    library_add_track(&lib, library_hash_path("a/01.flac"), "a/01.flac",
+                      "Midnight Drift", "Aurora", "Night Tales", 0, 0,
+                      "1111111111111111", SPOTIPLAY_DEFAULT_ACCENT, "", NULL);
+    library_add_track(&lib, library_hash_path("a/02.flac"), "a/02.flac",
+                      "Quiet Harbor", "Aurora", "Night Tales", 0, 0,
+                      "", SPOTIPLAY_DEFAULT_ACCENT, "", NULL);
+    library_add_track(&lib, library_hash_path("b/01.mp3"), "b/01.mp3",
+                      "Solar Flare", "Beacon", "Daybreak", 0, 0,
+                      "", SPOTIPLAY_DEFAULT_ACCENT, "", NULL);
 
     /* 2. Liked toggle + atomic save/load. */
     sp_liked_store liked, liked2;
@@ -111,14 +97,8 @@ int run_batch2_tests(void)
     memset(&merged, 0, sizeof(merged));
     strcpy(merged.music_root, dir);
     strcpy(merged.data_dir, dir);
-    merged.items = calloc(1, sizeof(*merged.items));
-    merged.capacity = 1;
-    merged.count = 1;
-    merged.items[0].id = library_hash_path("existing.wav");
-    strcpy(merged.items[0].rel_path, "existing.wav");
-    strcpy(merged.items[0].title, "Baked Title");
-    strcpy(merged.items[0].cover_hash, "abcdef0123456789");
-    merged.items[0].accent_rgb = 0x112233U;
+    library_add_track(&merged, library_hash_path("existing.wav"), "existing.wav",
+                      "Baked Title", "", "", 0, 0, "abcdef0123456789", 0x112233U, "", NULL);
 
     size_t added = 0;
     fails += check(library_rescan_merge(&merged, fake_meta, NULL, &added) == 0, "rescan merge");

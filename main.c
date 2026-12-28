@@ -14,7 +14,7 @@
 #include <time.h>
 #include <unistd.h>
 
-#define DEFAULT_MUSIC_DIR "/tmp/sdcard/Music"
+#define DEFAULT_MUSIC_DIR "/tmp/sdcard"
 
 static volatile sig_atomic_t g_signal_exit;
 

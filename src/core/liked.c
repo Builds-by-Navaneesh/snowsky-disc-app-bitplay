@@ -172,7 +172,7 @@ const sp_track *liked_lead_track_with_cover(const sp_liked_store *store, const s
         return NULL;
     for (size_t i = 0; i < store->count; ++i) {
         const sp_track *t = liked_resolve_track(store, i, lib);
-        if (t && t->cover_hash[0])
+        if (t && t->cover_hash && t->cover_hash[0])
             return t;
     }
     return store->count > 0 ? liked_resolve_track(store, 0, lib) : NULL;
