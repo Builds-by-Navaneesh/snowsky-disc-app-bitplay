@@ -76,7 +76,7 @@ On first launch, Bit-UI scans `Music/` automatically (when `apps/Bit-UI/data/lib
 | Full-round ~30 fps spinning Vinyl view | No | Yes — `360×360` fixed-point rotation (`45°/s`) |
 | 10-band double-precision EQ (16 built-in + 16 custom presets) | Limited presets | Yes — live curve editor, auto pre-gain, CPU-stutter bypass guard |
 | 6 CS43131 DAC filters + DRE toggle | System menu | Yes — direct in Quick Settings & Settings (PCM closed on switch) |
-| Remappable hardware keys | Fixed | Yes — Play 1×/2×/3×, Vol+ 1×/2×, Vol− 1×/2× assignable |
+| Remappable hardware keys | Fixed | Single press works; multi-press (`2×`/`3×`) is a known issue being worked on |
 | Pocket-safe Power-button screen-off | Standard | Yes — touch sleeps first; music continues; only Power wakes |
 
 ---
@@ -111,15 +111,17 @@ On first launch, Bit-UI scans `Music/` automatically (when `apps/Bit-UI/data/lib
 
 ### Hardware Buttons
 
+> **Known Issue (v1.0.0):** On the real device, all physical buttons (`Play`, `Vol+`, `Vol−`) currently work for **single press only**. Multi-press actions (`2×` / `3×` click) are not working yet and are **actively being worked on** for a future update. On-screen controls work normally.
+
 | Button | Default Action | Remappable? | Notes |
 | --- | --- | --- | --- |
-| **Play** (1×) | `Play/Pause` | Yes | `500 ms` multi-click window; works with screen off |
-| **Play** (2×) | `Next track` | Yes | `500 ms` multi-click window; works with screen off |
-| **Play** (3×) | `Prev track` | Yes | Restarts current track if past 3 s; works with screen off |
+| **Play** (1×) | `Play/Pause` | Yes | Works with screen off |
+| **Play** (2×) | `Next track` | Yes | **Not working yet** (single press only in v1.0.0; being worked on) |
+| **Play** (3×) | `Prev track` | Yes | **Not working yet** (single press only in v1.0.0; being worked on) |
 | **Vol+** (1×) | `Vol +1` | Yes | Smooth attenuation curve (`1.0 dB/step` for 1–28, `0.5 dB/step` for 29–100) |
-| **Vol+** (2×) | `None` | Yes | Unassigned by default |
+| **Vol+** (2×) | `None` | Yes | Unassigned by default; multi-press currently being worked on |
 | **Vol−** (1×) | `Vol -1` | Yes | `0` mutes (`att = 255`); `20%` default (`att = 88`) |
-| **Vol−** (2×) | `None` | Yes | Unassigned by default |
+| **Vol−** (2×) | `None` | Yes | Unassigned by default; multi-press currently being worked on |
 | **Power** (short press) | Pocket-safe screen off / wake | No | Disables touch **first**, then turns LCD off so pocket touches cannot wake it; **music keeps playing** and **only Power wakes it** |
 | **Power** (hold ~3 s) | Exit to stock FiiO UI | No | Handled by firmware via `"long_press_exit": "y"` in `app.json` |
 
@@ -162,7 +164,7 @@ Swipe down from the top edge (`y < 60 px`) on **any screen** (right-side 2-dot i
 | **Audio** | Edit EQ | Opens 2-page EQ Editor | Low (`31–500 Hz`) / High (`1k–16k Hz`), live curve, create/rename/delete custom presets (`data/eq.dat`) |
 | **Audio** | DAC filter | `LL Fast`, `LL Slow`, `Slow`, `Fast`, `S-Slow`, `S-Fast` | Default **`LL Fast`**; switched only while PCM is closed (`disc_hw_dac_filter` 0–5) |
 | **Audio** | DRE | `Off`, `On` | Default **`Off`** (`disc_hw_audio_set_dre`) |
-| **Buttons** | Play `1×`/`2×`/`3×`, Vol+ `1×`/`2×`, Vol− `1×`/`2×` | 12 actions (see list above) | Defaults: Play `Play/Pause`/`Next`/`Prev`; Vol+ `Vol +1`/`None`; Vol− `Vol -1`/`None` |
+| **Buttons** | Play `1×`/`2×`/`3×`, Vol+ `1×`/`2×`, Vol− `1×`/`2×` | 12 actions (see list above) | Defaults: Play `Play/Pause`/`Next`/`Prev`; Vol+ `Vol +1`/`None`; Vol− `Vol -1`/`None`. **Note:** Only `1×` single press works on-device in v1.0.0; `2×`/`3×` multi-press is being worked on |
 | **Library** | Rescan now | Action | Merges new songs, probes metadata, bakes missing covers; keeps playlists/likes/settings |
 | **Library** | Rescan on launch | `Off`, `On` | Default **`Off`** |
 | **About** | Info rows | Read-only | App version (`1.0.0`), firmware version (`MAIN_OS_VER`), track count, SD free space, battery |
@@ -245,7 +247,7 @@ Open **`Music/Playlists/<name>-missing.txt`** to see every unmatched song and it
 No. Release ZIPs intentionally exclude `apps/Bit-UI/data/`. Your `playlists.dat`, `liked.dat`, `eq.dat`, `settings.dat`, `state.dat`, `library.idx`, and `art/` cache stay untouched. If upgrading from an early pre-rename build, delete any leftover `apps/Bit-UI/Spotiplay` binary so the Disc launcher runs `Bit-UI`.
 
 ### How do I lock the screen in my pocket without pausing music?
-**Short-press the Power button.** Bit-UI disables touch first and then turns off the LCD while playback keeps running. Pocket touches cannot wake it — only pressing **Power** wakes it again. The **Play** button (`1×`/`2×`/`3×` click) continues working while the screen is off.
+**Short-press the Power button.** Bit-UI disables touch first and then turns off the LCD while playback keeps running. Pocket touches cannot wake it — only pressing **Power** wakes it again. Single-pressing the **Play** button continues working while the screen is off (multi-press `2×`/`3×` is a known issue currently being worked on).
 
 ### Why did my 10-band EQ automatically bypass on a high-res track?
 Bit-UI benchmarks its double-precision 10-band EQ for each sample rate and automatically bypasses EQ if processing takes more than **50% of the real-time block budget** (for example at `192 kHz` or `384 kHz` on the Disc's dual cores). This prevents audio stutter while leaving playback bit-clean.
@@ -261,6 +263,7 @@ Not in v1.0.0. Bit-UI supports **wired analog output only** (`hw:0,3`). The `WiF
 ## Known Limitations (v1.0.0), Building from Source & License
 
 ### Known Limitations
+- **Physical button multi-press (`2×`/`3×`) not working yet:** On-device, all physical buttons (`Play`, `Vol+`, `Vol−`) currently respond to **single press only**; multi-press detection is actively being worked on for an upcoming update.
 - Wired analog output only (no Bluetooth, Wi-Fi streaming, or USB file transfer; `WiFi`/`BT`/`XFR` tiles are placeholders).
 - `.flac`, `.mp3`, and `.wav` only; no headphone-unplug auto-pause, ReplayGain, or recently played list.
 - Gapless playback applies only between consecutive tracks sharing the **same sample rate**; rate switches close and reopen PCM/DAC.
