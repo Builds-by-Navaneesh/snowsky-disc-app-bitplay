@@ -1,16 +1,16 @@
-Third-Party Licenses and Attributions — Bit-UI
+Third-Party Licenses and Attributions — BitPlay
 ===============================================
 
-Bit-UI itself is distributed under the MIT License (see LICENSE).
+BitPlay itself is distributed under the MIT License (see LICENSE).
 The following third-party libraries, fonts, and SDK components linked with,
-bundled in, or used by Bit-UI retain their respective licenses:
+bundled in, or used by BitPlay retain their respective licenses:
 
 -------------------------------------------------------------------------------
 1. FreeType 2.10.2 (FreeType License — FTL)
 -------------------------------------------------------------------------------
 Portions of this software are copyright © 2020 The FreeType Project (www.freetype.org). All rights reserved. This software is based in part on the work of the FreeType Team.
 
-FreeType is dual-licensed under the FreeType License (FTL) and GPLv2. Bit-UI
+FreeType is dual-licensed under the FreeType License (FTL) and GPLv2. BitPlay
 uses FreeType under the FreeType License (FTL). Full license text is provided
 in the FreeType distribution (FTL.TXT / LICENSE.TXT).
 
@@ -81,5 +81,5 @@ DAMAGE.
 5. FiiO SNOWSKY DISC Hardware Library (libdisc_hw.so.1)
 -------------------------------------------------------------------------------
 libdisc_hw.so.1 is a proprietary hardware abstraction binary provided by the
-FiiO SNOWSKY DISC Third-Party Application SDK. It is NOT covered by Bit-UI's
+FiiO SNOWSKY DISC Third-Party Application SDK. It is NOT covered by BitPlay's
 open-source MIT License and is subject to the terms set by its owner.

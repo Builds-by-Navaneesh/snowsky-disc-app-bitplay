@@ -5,8 +5,8 @@ __pycache__/
 *.pyc
 data/
 *.log
-Bit-UI
-Bit-UI_sim
+BitPlay
+BitPlay_sim
 libdisc_hw.so.1
 .DS_Store
 *.zip

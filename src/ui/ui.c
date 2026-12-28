@@ -562,7 +562,7 @@ static void on_exit_confirm(void *ud)
 
 void ui_prompt_exit(void)
 {
-    overlays_show_confirm("Exit Bit-UI?", "Exit", on_exit_confirm, NULL);
+    overlays_show_confirm("Exit BitPlay?", "Exit", on_exit_confirm, NULL);
 }
 
 static void create_toast_layer(void)

@@ -348,7 +348,7 @@ void screen_home_rebuild(void)
     add_home_row(s++, HOME_ID_IMPORT, &sp_icon_chevron, SP_COL_TEXT_2,
                  "Import", NULL, 0, false);
     add_home_row(s++, HOME_ID_EXIT, &sp_icon_close, SP_COL_RED,
-                 "Exit Bit-UI", NULL, 0, false);
+                 "Exit BitPlay", NULL, 0, false);
 
     lv_obj_update_layout(g_list);
     lv_coord_t target_y = first_build ? HOME_ROW_PITCH : prev_scroll;

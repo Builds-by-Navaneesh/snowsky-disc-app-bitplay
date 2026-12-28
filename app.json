@@ -1,8 +1,8 @@
 {
     "schema_version": 1,
-    "name": "Bit-UI",
+    "name": "BitPlay",
     "icon": "icon.png",
-    "executable": "Bit-UI",
+    "executable": "BitPlay",
     "audio_mode": "self",
     "power_manage": "y",
     "long_press_exit": "y"

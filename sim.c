@@ -151,7 +151,7 @@ int main(int argc, char **argv)
     }
 
     SDL_Window *win = SDL_CreateWindow(
-        "Bit-UI Simulator (360x360 round)",
+        "BitPlay Simulator (360x360 round)",
         SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
         SIM_WIN_SIZE, SIM_WIN_SIZE, SDL_WINDOW_SHOWN);
     SDL_Renderer *ren = win ? SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE) : NULL;

@@ -1,25 +1,25 @@
-# Bit-UI for FiiO SNOWSKY DISC
+# BitPlay for FiiO SNOWSKY DISC
 
-**Bit-UI** is a standalone native music player app for the **FiiO SNOWSKY DISC** running **stock firmware (V2.73+ native microSD app support, no custom firmware flashing required)**. Built in C11 with LVGL 8.4 for the 360×360 round LCD, Bit-UI fills the key features missing from the default Snowsky Disc player: custom-order playlists that strictly preserve your saved order, a fast Play Next / Up Next queue, Spotify/Exportify `.csv` and `.m3u`/`.m3u8` playlist import, `.m3u8` playlist export, FLAC/MP3/WAV playback up to 384 kHz, same-rate gapless playback, synced `.lrc` lyrics with tap-to-seek, a spinning full-round vinyl view, a 10-band double-precision EQ with custom presets, dual CS43131 DAC filter and DRE controls, and remappable physical hardware buttons — all wrapped in an **easy-to-use, industrial monochrome minimalist UI** with pure-black surfaces and dot-matrix typography.
+**BitPlay** is a standalone native music player app for the **FiiO SNOWSKY DISC** running **stock firmware (V2.73+ native microSD app support, no custom firmware flashing required)**. Built in C11 with LVGL 8.4 for the 360×360 round LCD, BitPlay fills the key features missing from the default Snowsky Disc player: custom-order playlists that strictly preserve your saved order, a fast Play Next / Up Next queue, Spotify/Exportify `.csv` and `.m3u`/`.m3u8` playlist import, `.m3u8` playlist export, FLAC/MP3/WAV playback up to 384 kHz, same-rate gapless playback, synced `.lrc` lyrics with tap-to-seek, a spinning full-round vinyl view, a 10-band double-precision EQ with custom presets, dual CS43131 DAC filter and DRE controls, and remappable physical hardware buttons — all wrapped in an **easy-to-use, industrial monochrome minimalist UI** with pure-black surfaces and dot-matrix typography.
 
-Because Bit-UI runs as a native self-managed app (`audio_mode: "self"`) directly from your microSD card, it never modifies firmware or system files and hands audio and display control cleanly back to the stock player on exit.
+Because BitPlay runs as a native self-managed app (`audio_mode: "self"`) directly from your microSD card, it never modifies firmware or system files and hands audio and display control cleanly back to the stock player on exit.
 
-| ![Bit-UI Home screen showing custom playlists on FiiO SNOWSKY DISC](assets/screen-home.png) | ![Bit-UI Playlist track list with circular cover art](assets/screen-playlist.png) | ![Bit-UI Now Playing screen with outer-ring seek arc and dot-matrix readout](assets/screen-nowplaying.png) |
+| ![BitPlay Home screen showing custom playlists on FiiO SNOWSKY DISC](assets/screen-home.png) | ![BitPlay Playlist track list with circular cover art](assets/screen-playlist.png) | ![BitPlay Now Playing screen with outer-ring seek arc and dot-matrix readout](assets/screen-nowplaying.png) |
 | :---: | :---: | :---: |
 | Home & custom playlists | Playlist track list | Now Playing & arc seek |
 
-| ![Bit-UI 2-stage pull-down Quick Settings with brightness and volume sliders](assets/screen-quicksettings.png) | ![Bit-UI full-round 360x360 spinning vinyl screen](assets/screen-vinyl.png) | ![Bit-UI 10-band EQ editor with rock curve](assets/screen-eq.png) |
+| ![BitPlay 2-stage pull-down Quick Settings with brightness and volume sliders](assets/screen-quicksettings.png) | ![BitPlay full-round 360x360 spinning vinyl screen](assets/screen-vinyl.png) | ![BitPlay 10-band EQ editor with rock curve](assets/screen-eq.png) |
 | :---: | :---: | :---: |
 | Quick Settings (brightness & volume) | Spinning vinyl view | 10-band EQ editor |
 
-**[Download Latest Release](https://github.com/navaneesh1713/snowsky-disc-bit-ui/releases/latest)**
+**[Download Latest Release](https://github.com/navaneesh1713/snowsky-disc-app-bitplay/releases/latest)**
 
 ---
 
 ## Quick Setup (2 Minutes — No Flashing)
 
 ### 1. Download & Extract
-Download `Bit-UI-v1.0.0.zip` (or the latest release) from [Releases](https://github.com/navaneesh1713/snowsky-disc-bit-ui/releases/latest) and extract the **`Bit-UI`** folder into **`apps/Bit-UI/`** on your microSD card.
+Download `BitPlay-v1.0.0.zip` (or the latest release) from [Releases](https://github.com/navaneesh1713/snowsky-disc-app-bitplay/releases/latest) and extract the **`BitPlay`** folder into **`apps/BitPlay/`** on your microSD card.
 
 ### 2. Put Your Music & Playlists in the Exact microSD Folders
 
@@ -28,9 +28,9 @@ Download `Bit-UI-v1.0.0.zip` (or the latest release) from [Releases](https://git
 ```text
 <microSD root>/
 ├── apps/
-│   └── Bit-UI/                  # App folder (DO NOT delete after installing)
+│   └── BitPlay/                  # App folder (DO NOT delete after installing)
 │       ├── app.json
-│       ├── Bit-UI
+│       ├── BitPlay
 │       ├── icon.png
 │       ├── libdisc_hw.so.1
 │       ├── Doto-LICENSE.txt
@@ -43,20 +43,20 @@ Download `Bit-UI-v1.0.0.zip` (or the latest release) from [Releases](https://git
 ```
 
 Follow these exact three folder rules:
-- **Songs (`.flac`, `.mp3`, `.wav`):** Must be inside **`Music/`** at the root of the microSD card. Subfolders inside `Music/` (like `Music/Artist/Album/`) work fine — Bit-UI scans up to **12 levels deep** (max **10,000 tracks**).
+- **Songs (`.flac`, `.mp3`, `.wav`):** Must be inside **`Music/`** at the root of the microSD card. Subfolders inside `Music/` (like `Music/Artist/Album/`) work fine — BitPlay scans up to **12 levels deep** (max **10,000 tracks**).
 - **Playlist files to import (`.csv`, `.m3u`, `.m3u8`):** Must be placed **directly** inside **`Music/Playlists/`** — **not** inside subfolders of `Playlists/` (`m3u_list_files()` only reads regular files directly inside `Music/Playlists/`). Exported `.m3u8` playlists and CSV `<name>-missing.txt` reports are saved in this same folder.
 - **Exact Capitalization (`Music/Playlists/`):** Use a capital **`M`** and capital **`P`** (`Music/Playlists/`) to match the exact Linux paths in `main.c` (`/tmp/sdcard/Music`) and `m3u.c` (`Music/Playlists`).
 
 ### 3. Install on the Disc
 1. Insert the microSD card into your FiiO SNOWSKY DISC.
-2. Open **File Browser → `apps` → `Bit-UI` → `app.json`** and confirm **Install**.
-3. Launch **Bit-UI** from the device app menu.
+2. Open **File Browser → `apps` → `BitPlay` → `app.json`** and confirm **Install**.
+3. Launch **BitPlay** from the device app menu.
 
-- **Do not delete `apps/Bit-UI/` after installing** — installation only registers the launcher shortcut, and the Disc executes the binary directly from `apps/Bit-UI/` while storing your database in `apps/Bit-UI/data/`.
-- **Safe updates:** Future release ZIPs exclude `apps/Bit-UI/data/`. Copying updated app files over `apps/Bit-UI/` keeps all playlists, liked songs, custom EQ presets, playback position, and settings intact. (If upgrading from an early pre-rename build, delete any leftover `apps/Bit-UI/Spotiplay` binary so the launcher runs `Bit-UI`.)
+- **Do not delete `apps/BitPlay/` after installing** — installation only registers the launcher shortcut, and the Disc executes the binary directly from `apps/BitPlay/` while storing your database in `apps/BitPlay/data/`.
+- **Safe updates:** Future release ZIPs exclude `apps/BitPlay/data/`. Copying updated app files over `apps/BitPlay/` keeps all playlists, liked songs, custom EQ presets, playback position, and settings intact. (If upgrading from an early pre-rename build, delete any leftover old executable binary inside `apps/BitPlay/` so the launcher runs `BitPlay`.)
 
 ### 4. First Scan & Adding New Songs Later
-On first launch, Bit-UI scans `Music/` automatically (when `apps/Bit-UI/data/library.idx` is absent). Whenever you add new songs later, either:
+On first launch, BitPlay scans `Music/` automatically (when `apps/BitPlay/data/library.idx` is absent). Whenever you add new songs later, either:
 - Swipe down **twice** from the top edge for **Quick Settings (Page 2) → `Scan`**, or
 - Open **Settings → Library → `Rescan now`** (or enable **`Rescan on launch`**).
 
@@ -64,7 +64,7 @@ On first launch, Bit-UI scans `Music/` automatically (when `apps/Bit-UI/data/lib
 
 ## Features vs. Stock FiiO Player
 
-| Feature | Stock Firmware Player | Bit-UI v1.0.0 |
+| Feature | Stock Firmware Player | BitPlay v1.0.0 |
 | --- | --- | --- |
 | Custom playlist track order (drag-to-reorder, never auto-alphabetized) | Not customizable | Yes — saved order is strictly play order |
 | Play Next / Up Next queue | Basic / limited | Yes — swipe-to-queue, tap to play, drag-to-reorder, swipe left to remove |
@@ -91,7 +91,7 @@ On first launch, Bit-UI scans `Music/` automatically (when `apps/Bit-UI/data/lib
 | Quick Settings | Swipe up | Steps Stage 2 → Stage 1 → closed |
 | List screens (Home, Track List, Browse, Queue, Settings) | Drag along outer perimeter rim (`r >= 136 px`) | **Rim fast-scroll** with floating position indicator |
 | Sub-screens (Track List, Browse, Now Playing, Vinyl, Queue, Lyrics, Settings, EQ) | Swipe right | Go back to previous screen |
-| Home | Tap row | Open `Liked`, `All songs`, playlist, `Artists`, `Albums`, `New playlist`, `Import`, or `Exit Bit-UI` |
+| Home | Tap row | Open `Liked`, `All songs`, playlist, `Artists`, `Albums`, `New playlist`, `Import`, or `Exit BitPlay` |
 | Home | Long-press user playlist | Opens 5-pill sheet: `Open`, `Share` (exports `.m3u8`), `Rename`, `Delete`, `Close` |
 | Track List / Playlist | Tap row | Play track |
 | Track List / Playlist | Swipe row left (`>= 48 px`) | Add track directly to **Up Next queue** |
@@ -144,7 +144,7 @@ Swipe down from the top edge (`y < 60 px`) on **any screen** (right-side 2-dot i
   - **Working tiles:** **`EQ`** (cycles/opens EQ), **`Filter`** (switches DAC filter), **`Sleep`** (sleep timer), **`DRE`** (Dynamic Range Enhancement on/off), **`Scan`** (rescans `Music/` and bakes missing cover art on-device).
   - **Placeholder tiles (not implemented yet, dimmed, show `"coming soon"` toasts):** **`WiFi`**, **`BT`** (`Bluetooth`), **`XFR`** (`Transfer`).
 
-### Settings Menu (`apps/Bit-UI/data/settings.dat`)
+### Settings Menu (`apps/BitPlay/data/settings.dat`)
 
 | Category | Setting | Options / Range | Notes & Default |
 | --- | --- | --- | --- |
@@ -216,7 +216,7 @@ Track Name,Artist Name(s),Duration (ms)
 
 ### Cover Art
 - **Source priority:** (1) Embedded **FLAC `PICTURE`** (prefers front cover type `3`) → (2) Embedded **MP3 ID3v2 `APIC`/`PIC`** (prefers type `3`) → (3) Sibling folder image: `cover.jpg`, `cover.jpeg`, `cover.png`, `folder.jpg`, `folder.png`.
-- **Decoding & cache:** JPEG (`tjpgd`) and PNG (`lodepng`), up to `4 MiB` raw / `2048 px` max decoded on-device. Baked into `apps/Bit-UI/data/art/<16-hex-hash>/`: `c56.spim` (`56×56` circle), `c120.spim` (`120×120` circle fallback), `c360.spim` (`360×360` round Vinyl), `bg360.spim` (`360×360` dimmed scrim background), and `accent.txt`.
+- **Decoding & cache:** JPEG (`tjpgd`) and PNG (`lodepng`), up to `4 MiB` raw / `2048 px` max decoded on-device. Baked into `apps/BitPlay/data/art/<16-hex-hash>/`: `c56.spim` (`56×56` circle), `c120.spim` (`120×120` circle fallback), `c360.spim` (`360×360` round Vinyl), `bg360.spim` (`360×360` dimmed scrim background), and `accent.txt`.
 - **Where cover art displays:** **Track lists** (`56 px`), **Artists/Albums** (`56 px`), **Now Playing** (`bg360`), **Lyrics** (`bg360`), and **Vinyl** (`c360`). The **Home** screen displays monochrome shape markers for playlists rather than playlist cover cards.
 
 ### Synced Lyrics (`.lrc`)
@@ -227,14 +227,14 @@ On-device **Scan** extracts tags and bakes covers automatically without a PC. Fo
 
 ```bash
 pip install mutagen pillow
-python3 tools/prepare.py --music /path/to/Music --out /path/to/apps/Bit-UI/data
+python3 tools/prepare.py --music /path/to/Music --out /path/to/apps/BitPlay/data
 ```
 
 ---
 
 ## Troubleshooting & FAQ
 
-### Why aren't my songs showing up in Bit-UI?
+### Why aren't my songs showing up in BitPlay?
 Check that your audio files are inside **`Music/`** at the root of the microSD card (capital **`M`**) and use supported formats (`.flac`, `.mp3`, or `.wav`). Subfolders inside `Music/` work up to **12 levels deep** (max **10,000 tracks**). After copying new music, trigger **Quick Settings (swipe down twice) → `Scan`** or **Settings → Library → `Rescan now`**.
 
 ### Why isn't my `.csv`, `.m3u`, or `.m3u8` playlist showing up under Import?
@@ -243,20 +243,20 @@ Place playlist files **directly inside `Music/Playlists/`** (capital **`M`** and
 ### Why did some songs not match when importing a Spotify/Exportify CSV?
 Open **`Music/Playlists/<name>-missing.txt`** to see every unmatched song and its expected duration. Common causes: the audio file is not in `Music/`, its duration differs by more than **`±3 s`**, its artist tag does not match any artist token (remember `/` and `&` are never split), or the **variant guard** intentionally blocked a mismatch (for example, preventing a `Remix`, `Live`, `Acoustic`, `Instrumental`, or `Sped Up` version from matching a studio original). Note that CSV import cannot transfer audio files.
 
-### Will updating Bit-UI wipe my playlists, likes, or settings?
-No. Release ZIPs intentionally exclude `apps/Bit-UI/data/`. Your `playlists.dat`, `liked.dat`, `eq.dat`, `settings.dat`, `state.dat`, `library.idx`, and `art/` cache stay untouched. If upgrading from an early pre-rename build, delete any leftover `apps/Bit-UI/Spotiplay` binary so the Disc launcher runs `Bit-UI`.
+### Will updating BitPlay wipe my playlists, likes, or settings?
+No. Release ZIPs intentionally exclude `apps/BitPlay/data/`. Your `playlists.dat`, `liked.dat`, `eq.dat`, `settings.dat`, `state.dat`, `library.idx`, and `art/` cache stay untouched. If upgrading from an early pre-rename build, delete any leftover `apps/BitPlay/` binary so the Disc launcher runs `BitPlay`.
 
 ### How do I lock the screen in my pocket without pausing music?
-**Short-press the Power button.** Bit-UI disables touch first and then turns off the LCD while playback keeps running. Pocket touches cannot wake it — only pressing **Power** wakes it again. Single-pressing the **Play** button continues working while the screen is off (multi-press `2×`/`3×` is a known issue currently being worked on).
+**Short-press the Power button.** BitPlay disables touch first and then turns off the LCD while playback keeps running. Pocket touches cannot wake it — only pressing **Power** wakes it again. Single-pressing the **Play** button continues working while the screen is off (multi-press `2×`/`3×` is a known issue currently being worked on).
 
 ### Why did my 10-band EQ automatically bypass on a high-res track?
-Bit-UI benchmarks its double-precision 10-band EQ for each sample rate and automatically bypasses EQ if processing takes more than **50% of the real-time block budget** (for example at `192 kHz` or `384 kHz` on the Disc's dual cores). This prevents audio stutter while leaving playback bit-clean.
+BitPlay benchmarks its double-precision 10-band EQ for each sample rate and automatically bypasses EQ if processing takes more than **50% of the real-time block budget** (for example at `192 kHz` or `384 kHz` on the Disc's dual cores). This prevents audio stutter while leaving playback bit-clean.
 
-### How do I exit Bit-UI back to the stock FiiO UI?
-Scroll to the bottom of **Home** and tap **`Exit Bit-UI`**, or **hold the Power button for ~3 seconds**. Bit-UI restores the system's original screen brightness and closes PCM before releasing the DAC.
+### How do I exit BitPlay back to the stock FiiO UI?
+Scroll to the bottom of **Home** and tap **`Exit BitPlay`**, or **hold the Power button for ~3 seconds**. BitPlay restores the system's original screen brightness and closes PCM before releasing the DAC.
 
-### Does Bit-UI support Bluetooth, Wi-Fi, or headphone-unplug auto-pause?
-Not in v1.0.0. Bit-UI supports **wired analog output only** (`hw:0,3`). The `WiFi`, `BT`, and `XFR` tiles on Quick Settings page 2 are dimmed placeholders that show `"coming soon"` toasts, and unplugging IEMs does not automatically pause playback.
+### Does BitPlay support Bluetooth, Wi-Fi, or headphone-unplug auto-pause?
+Not in v1.0.0. BitPlay supports **wired analog output only** (`hw:0,3`). The `WiFi`, `BT`, and `XFR` tiles on Quick Settings page 2 are dimmed placeholders that show `"coming soon"` toasts, and unplugging IEMs does not automatically pause playback.
 
 ---
 
@@ -273,19 +273,19 @@ Not in v1.0.0. Bit-UI supports **wired analog output only** (`hw:0,3`). The `WiF
 - Rim fast-scroll covers the full outer ring (`r >= 136 px`). Top toast pills briefly overlap floating header buttons while visible. `Power off` requires running as `root` with `/sbin/poweroff`.
 
 ### Building from Source
-Requires the **FiiO SNOWSKY DISC Third-Party Application SDK** (not redistributed in this repository) on Linux x86_64 or WSL2. Place this repo at `<sdk>/examples/Bit-UI/`:
+Requires the **FiiO SNOWSKY DISC Third-Party Application SDK** (not redistributed in this repository) on Linux x86_64 or WSL2. Place this repo at `<sdk>/examples/BitPlay/`:
 
 ```bash
-cd examples/Bit-UI
+cd examples/BitPlay
 make test                  # Host unit tests (core logic, EQ, M3U, CSV, settings, playlists, queue, lyrics)
-make -f sim.mk -j4         # Desktop SDL2 simulator (./build/sim/Bit-UI_sim)
-make -j4                   # Cross-compile MIPS binary (build/Bit-UI)
-make package               # Stage TF-card release folder (build/tfcard/apps/Bit-UI/, excludes data/)
+make -f sim.mk -j4         # Desktop SDL2 simulator (./build/sim/BitPlay_sim)
+make -j4                   # Cross-compile MIPS binary (build/BitPlay)
+make package               # Stage TF-card release folder (build/tfcard/apps/BitPlay/, excludes data/)
 ```
 
 Override SDK paths via `CROSS_COMPILE=`, `LVGL=`, `FREETYPE=`, `TINYALSA=`, etc. if building outside the default SDK tree.
 
 ### License & Disclaimer
-- **Bit-UI source code:** Licensed under the **MIT License** — see [`LICENSE`](LICENSE).
+- **BitPlay source code:** Licensed under the **MIT License** — see [`LICENSE`](LICENSE).
 - **Third-party libraries, fonts & hardware binary:** Retain their own licenses per [`THIRD_PARTY_LICENSES.txt`](THIRD_PARTY_LICENSES.txt) and [`Doto-LICENSE.txt`](Doto-LICENSE.txt) (FreeType 2.10.2 FTL, LVGL 8.4.0 & `lv_drivers` MIT, Doto Font SIL OFL 1.1, TinyALSA BSD-3-Clause, and proprietary `libdisc_hw.so.1`).
-- **Disclaimer:** Bit-UI is an unofficial community app for the FiiO SNOWSKY DISC and is **not affiliated with, sponsored by, or endorsed by FiiO**.
+- **Disclaimer:** BitPlay is an unofficial community app for the FiiO SNOWSKY DISC and is **not affiliated with, sponsored by, or endorsed by FiiO**.

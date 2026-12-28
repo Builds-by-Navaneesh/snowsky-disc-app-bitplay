@@ -36,8 +36,8 @@ LDLIBS += -pthread -lm -ldl
 DYNAMIC_LINKER ?= /lib/ld-linux-mipsn8.so.1
 LDFLAGS += -no-pie -Wl,--dynamic-linker=$(DYNAMIC_LINKER)
 
-TARGET := build/Bit-UI
-PACKAGE_DIR := build/tfcard/apps/Bit-UI
+TARGET := build/BitPlay
+PACKAGE_DIR := build/tfcard/apps/BitPlay
 
 CORE_SRCS := src/core/atomic_io.c src/core/library.c src/core/player_logic.c \
              src/core/playlist.c src/core/queue.c src/core/lyrics.c src/core/eq.c \
@@ -73,7 +73,7 @@ all: $(TARGET)
 # Package NEVER includes or overwrites data/playlists.dat or data/state.dat.
 package: $(TARGET) app.json
 	mkdir -p $(PACKAGE_DIR)
-	install -m 0755 $(TARGET) $(PACKAGE_DIR)/Bit-UI
+	install -m 0755 $(TARGET) $(PACKAGE_DIR)/BitPlay
 	install -m 0755 $(DISC_HW_LIB) $(PACKAGE_DIR)/libdisc_hw.so.1
 	install -m 0644 app.json $(PACKAGE_DIR)/app.json
 	@if [ -f icon.png ]; then install -m 0644 icon.png $(PACKAGE_DIR)/icon.png; fi

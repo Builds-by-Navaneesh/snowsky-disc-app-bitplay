@@ -5,7 +5,7 @@ LVGL_CONF_ORIG := $(SDK_ROOT)/third_party/lvgl/include/lvgl/src/lv_conf.h
 HOST_CC ?= gcc
 HOST_AR ?= ar
 SIM_DIR := build/sim
-SIM_BIN := $(SIM_DIR)/Bit-UI_sim
+SIM_BIN := $(SIM_DIR)/BitPlay_sim
 SIM_LVGL_CONF := $(SIM_DIR)/lv_conf.h
 SIM_LVGL_LIB := $(SIM_DIR)/liblvgl_sim.a
 

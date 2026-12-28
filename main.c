@@ -52,7 +52,7 @@ static void resolve_default_data_dir(char *out, size_t out_size)
 
 static void usage(FILE *fp)
 {
-    fputs("Usage: Bit-UI [--music-dir DIR] [--data-dir DIR] [--touch /dev/input/eventN]\n", fp);
+    fputs("Usage: BitPlay [--music-dir DIR] [--data-dir DIR] [--touch /dev/input/eventN]\n", fp);
 }
 
 int main(int argc, char **argv)

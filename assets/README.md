@@ -1,4 +1,4 @@
-# Bit-UI Screenshots & Preview Assets
+# BitPlay Screenshots & Preview Assets
 
 Drop real FiiO SNOWSKY DISC device photos or 360×360 simulator captures in this folder using the exact filenames below, then uncomment/paste the image links in the root [`README.md`](../README.md).
 
@@ -18,16 +18,16 @@ Drop real FiiO SNOWSKY DISC device photos or 360×360 simulator captures in this
 
 Hero preview (below the intro paragraph):
 ```markdown
-![Bit-UI standalone music player running on FiiO SNOWSKY DISC round screen](assets/hero-preview.gif)
+![BitPlay standalone music player running on FiiO SNOWSKY DISC round screen](assets/hero-preview.gif)
 ```
 
 Screenshots gallery table:
 ```markdown
-| ![Bit-UI Home screen and custom playlists](assets/screen-home.png) | ![Bit-UI Now Playing screen with outer-ring seek arc and dot-matrix readout](assets/screen-nowplaying.png) | ![Bit-UI Up Next queue with drag-to-reorder](assets/screen-queue.png) |
+| ![BitPlay Home screen and custom playlists](assets/screen-home.png) | ![BitPlay Now Playing screen with outer-ring seek arc and dot-matrix readout](assets/screen-nowplaying.png) | ![BitPlay Up Next queue with drag-to-reorder](assets/screen-queue.png) |
 | :---: | :---: | :---: |
 | Home & playlists | Now Playing & arc seek | Up Next queue |
 
-| ![Bit-UI full-round 360x360 spinning vinyl screen](assets/screen-vinyl.png) | ![Bit-UI 2-stage pull-down Quick Settings panel](assets/screen-quicksettings.png) | ![Bit-UI 10-band EQ editor with live frequency curve](assets/screen-eq.png) |
+| ![BitPlay full-round 360x360 spinning vinyl screen](assets/screen-vinyl.png) | ![BitPlay 2-stage pull-down Quick Settings panel](assets/screen-quicksettings.png) | ![BitPlay 10-band EQ editor with live frequency curve](assets/screen-eq.png) |
 | :---: | :---: | :---: |
 | Spinning vinyl view | 2-stage Quick Settings | 10-band EQ editor |
 ```
