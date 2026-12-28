@@ -1,0 +1,85 @@
+Third-Party Licenses and Attributions — Bit-UI
+===============================================
+
+Bit-UI itself is distributed under the MIT License (see LICENSE).
+The following third-party libraries, fonts, and SDK components linked with,
+bundled in, or used by Bit-UI retain their respective licenses:
+
+-------------------------------------------------------------------------------
+1. FreeType 2.10.2 (FreeType License — FTL)
+-------------------------------------------------------------------------------
+Portions of this software are copyright © 2020 The FreeType Project (www.freetype.org). All rights reserved. This software is based in part on the work of the FreeType Team.
+
+FreeType is dual-licensed under the FreeType License (FTL) and GPLv2. Bit-UI
+uses FreeType under the FreeType License (FTL). Full license text is provided
+in the FreeType distribution (FTL.TXT / LICENSE.TXT).
+
+-------------------------------------------------------------------------------
+2. LVGL 8.4.0 & lv_drivers (MIT License)
+-------------------------------------------------------------------------------
+Copyright (c) LVGL Kft
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+-------------------------------------------------------------------------------
+3. Doto Font (SIL Open Font License, Version 1.1)
+-------------------------------------------------------------------------------
+Copyright 2024 The Doto Project Authors (https://github.com/oliverlalan/Doto)
+
+The bitmap font source files under src/ui/fonts/sp_font_dot_*.c are derived
+from the Doto font and remain licensed under the SIL Open Font License,
+Version 1.1. The complete license text is included in Doto-LICENSE.txt and
+must remain bundled with source and binary distributions.
+
+-------------------------------------------------------------------------------
+4. TinyALSA (BSD-3-Clause License)
+-------------------------------------------------------------------------------
+Dynamically linked to system libtinyalsa.so.1 on the device.
+
+Copyright 2011, The Android Open Source Project
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+    * Redistributions of source code must retain the above copyright
+      notice, this list of conditions and the following disclaimer.
+    * Redistributions in binary form must reproduce the above copyright
+      notice, this list of conditions and the following disclaimer in the
+      documentation and/or other materials provided with the distribution.
+    * Neither the name of The Android Open Source Project nor the names of
+      its contributors may be used to endorse or promote products derived
+      from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY The Android Open Source Project ``AS IS'' AND
+ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ARE DISCLAIMED. IN NO EVENT SHALL The Android Open Source Project BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
+LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
+OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH
+DAMAGE.
+
+-------------------------------------------------------------------------------
+5. FiiO SNOWSKY DISC Hardware Library (libdisc_hw.so.1)
+-------------------------------------------------------------------------------
+libdisc_hw.so.1 is a proprietary hardware abstraction binary provided by the
+FiiO SNOWSKY DISC Third-Party Application SDK. It is NOT covered by Bit-UI's
+open-source MIT License and is subject to the terms set by its owner.
