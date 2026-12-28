@@ -1,8 +1,10 @@
-# BitPlay for FiiO SNOWSKY DISC
+# BitPlay
 
-**BitPlay** is a standalone native music player app for the **FiiO SNOWSKY DISC** running **stock firmware (V2.73+ native microSD app support, no custom firmware flashing required)**. Built in C11 with LVGL 8.4 for the 360×360 round LCD, BitPlay fills the key features missing from the default Snowsky Disc player: automatic folder playlists and custom-order playlists that strictly preserve your saved order, a fast Play Next / Up Next queue, Spotify/Exportify `.csv` and `.m3u`/`.m3u8` playlist import, `.m3u8` playlist export, whole-SD-card scanning built for massive libraries, FLAC/MP3/WAV playback up to 384 kHz, same-rate gapless playback, synced `.lrc` lyrics with tap-to-seek, a spinning full-round vinyl view, a 10-band double-precision EQ with custom presets, dual CS43131 DAC filter and DRE controls, and remappable physical hardware buttons — all wrapped in an **easy-to-use, industrial monochrome minimalist UI** with pure-black surfaces and dot-matrix typography.
+### A better music experience for the FiiO SNOWSKY DISC.
 
-Because BitPlay runs as a native self-managed app (`audio_mode: "self"`) directly from your microSD card, it never modifies firmware or system files and hands audio and display control cleanly back to the stock player on exit.
+BitPlay is an advanced standalone native music player for the FiiO SNOWSKY DISC, running directly on stock firmware without custom firmware flashing.
+
+Enjoy custom playlists, Spotify playlist imports, gapless playback, synchronized lyrics, a 10-band equalizer, and direct CS43131 DAC controls — all in a refined, minimalist interface.
 
 | ![BitPlay Home screen showing custom playlists on FiiO SNOWSKY DISC](assets/screen-home.png) | ![BitPlay Playlist track list with circular cover art](assets/screen-playlist.png) | ![BitPlay Now Playing screen with outer-ring seek arc and dot-matrix readout](assets/screen-nowplaying.png) |
 | :---: | :---: | :---: |
