@@ -12,7 +12,7 @@ Because BitPlay runs as a native self-managed app (`audio_mode: "self"`) directl
 | :---: | :---: | :---: |
 | Quick Settings (brightness & volume) | Up Next queue | 10-band EQ editor |
 
-**[Download Latest Release](https://github.com/navaneesh1713/snowsky-disc-app-bitplay/releases/latest)**
+**[Download Latest Release](https://github.com/Builds-by-Navaneesh/snowsky-disc-app-bitplay/releases/latest)**
 
 ---
 
@@ -29,7 +29,7 @@ Because BitPlay runs as a native self-managed app (`audio_mode: "self"`) directl
 ## Quick Setup (2 Minutes — No Flashing)
 
 ### 1. Download & Extract
-Download `BitPlay-v1.1.0.zip` (or the latest release) from [Releases](https://github.com/navaneesh1713/snowsky-disc-app-bitplay/releases/latest) and extract the **`BitPlay`** folder into **`apps/BitPlay/`** on your microSD card.
+Download `BitPlay-v1.1.0.zip` (or the latest release) from [Releases](https://github.com/Builds-by-Navaneesh/snowsky-disc-app-bitplay/releases/latest) and extract the **`BitPlay`** folder into **`apps/BitPlay/`** on your microSD card.
 
 ### 2. microSD Folder Layout
 
