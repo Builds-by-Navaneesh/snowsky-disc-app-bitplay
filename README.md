@@ -4,6 +4,14 @@
 
 Because Bit-UI runs as a native self-managed app (`audio_mode: "self"`) directly from your microSD card, it never modifies firmware or system files and hands audio and display control cleanly back to the stock player on exit.
 
+| ![Bit-UI Home screen showing custom playlists on FiiO SNOWSKY DISC](assets/screen-home.png) | ![Bit-UI Playlist track list with circular cover art](assets/screen-playlist.png) | ![Bit-UI Now Playing screen with outer-ring seek arc and dot-matrix readout](assets/screen-nowplaying.png) |
+| :---: | :---: | :---: |
+| Home & custom playlists | Playlist track list | Now Playing & arc seek |
+
+| ![Bit-UI 2-stage pull-down Quick Settings with brightness and volume sliders](assets/screen-quicksettings.png) | ![Bit-UI full-round 360x360 spinning vinyl screen](assets/screen-vinyl.png) | ![Bit-UI 10-band EQ editor with rock curve](assets/screen-eq.png) |
+| :---: | :---: | :---: |
+| Quick Settings (brightness & volume) | Spinning vinyl view | 10-band EQ editor |
+
 **[Download Latest Release](https://github.com/navaneesh1713/snowsky-disc-bit-ui/releases/latest)**
 
 ---

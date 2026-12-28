@@ -9,7 +9,7 @@ Drop real FiiO SNOWSKY DISC device photos or 360×360 simulator captures in this
 | `hero-preview.gif` | `720×720` or `360×360` (square, < 5 MB) | Short loop showing Home → Track List → Now Playing → Vinyl on the round screen |
 | `screen-home.png` | `360×360` native or `1080×1080` square photo | Home screen showing `Liked`, `All songs`, and custom playlists |
 | `screen-nowplaying.png` | `360×360` native or `1080×1080` square photo | Now Playing screen with dimmed cover background, outer-ring seek arc, and dot-matrix time readout |
-| `screen-queue.png` | `360×360` native or `1080×1080` square photo | Up Next queue showing queued tracks and drag handles |
+| `screen-playlist.png` | `360×360` native or `1080×1080` square photo | Track list / playlist view with circular cover art |
 | `screen-vinyl.png` | `360×360` native or `1080×1080` square photo | Full-round spinning vinyl screen with cover art |
 | `screen-quicksettings.png` | `360×360` native or `1080×1080` square photo | 2-stage pull-down Quick Settings panel (Stage 1 or Stage 2 grid) |
 | `screen-eq.png` | `360×360` native or `1080×1080` square photo | 10-band EQ editor showing the live frequency curve |
