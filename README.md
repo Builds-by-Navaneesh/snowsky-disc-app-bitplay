@@ -18,6 +18,14 @@ Enjoy custom playlists, Spotify playlist imports, gapless playback, synchronized
 
 ---
 
+## Demo Video
+
+[![Watch the BitPlay demo video for FiiO SNOWSKY DISC (1080p, 2:32)](assets/demo-thumbnail.png)](https://github.com/Builds-by-Navaneesh/snowsky-disc-app-bitplay/releases/download/v1.1.0/bitplay_demo_1080p.mp4)
+
+**[Watch / Download Full Demo Video — 1080p, 2:32, narrated (15.9 MB)](https://github.com/Builds-by-Navaneesh/snowsky-disc-app-bitplay/releases/download/v1.1.0/bitplay_demo_1080p.mp4)** — walkthrough of first-time Scan, custom playlists, rim fast-scroll, Up Next queue, Now Playing arc seek, synced `.lrc` lyrics, spinning vinyl view, 2-stage Quick Settings, 10-band EQ, CS43131 DAC controls, Browse & Search, Spotify/Exportify CSV import & `.m3u8` export, Settings, and pocket-safe screen-off.
+
+---
+
 ## What's New in v1.1.0
 
 - **Whole-SD-card scanning + auto folder playlists:** No more mandatory `Music/` folder — BitPlay scans audio folders anywhere on the microSD card (up to 12 levels deep) and automatically creates one playlist per immediate parent folder containing music during **Scan**. Loose files at the SD card root stay in `All songs`.
